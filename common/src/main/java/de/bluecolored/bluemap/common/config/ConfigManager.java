@@ -166,7 +166,7 @@ public class ConfigManager {
                     b.register(Vector2d.class, new Vector2dTypeSerializer());
                     b.register(Key.class, new KeyTypeSerializer());
                     b.register(CombinedMask.class, new CombinedMaskSerializer());
-                    b.register(WorldLoaderType.class, new RegistryTypeSerializer<>(WorldLoaderType.REGISTRY, Key.BLUEMAP_NAMESPACE, WorldLoaderType.ANVIL));
+                    b.register(WorldLoaderType.class, new RegistryTypeSerializer<>(WorldLoaderType.REGISTRY, Key.BLUEMAP_NAMESPACE, WorldLoaderType.BTA));
 
                     // ignore missing @ConfigSerializable annotation for subtypes of the following types
                     b.register(type -> TypeToken.of(type).is( StorageConfig.class ), new ObjectMapperSerializer());

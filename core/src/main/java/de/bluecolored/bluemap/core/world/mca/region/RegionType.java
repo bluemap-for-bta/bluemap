@@ -48,9 +48,8 @@ public interface RegionType extends Keyed {
             (regionX, regionZ) -> "r." + regionX + "." + regionZ + ".mcr",
             Pattern.compile("^r\\.(-?\\d+)\\.(-?\\d+)\\.mcr$"));
 
-    RegionType DEFAULT = MCA;
+    RegionType DEFAULT = MCR;
     Registry<RegionType> REGISTRY = new Registry<>(
-            MCA,
             MCR
     );
 

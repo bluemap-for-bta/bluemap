@@ -37,7 +37,6 @@ import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.DimensionType;
 import de.bluecolored.bluemap.core.world.biome.Biome;
-import de.bluecolored.bluemap.core.world.mca.chunk.LegacyBiomes;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedReader;
@@ -62,7 +61,6 @@ public class DataPack extends Pack {
 
     private final DefaultBlockstatesConfig defaultBlockstatesConfig = new DefaultBlockstatesConfig();
 
-    private LegacyBiomes legacyBiomes;
 
     public DataPack(PackVersion packVersion) {
         super(packVersion);
@@ -142,7 +140,6 @@ public class DataPack extends Pack {
         dimensionTypes.putIfAbsent(DIMENSION_TYPE_THE_NETHER, DimensionType.NETHER);
         dimensionTypes.putIfAbsent(DIMENSION_TYPE_THE_END, DimensionType.END);
 
-        legacyBiomes = new LegacyBiomes(this);
     }
 
     public @Nullable DimensionType getDimensionType(Key dimensionTypeId) {
@@ -151,10 +148,6 @@ public class DataPack extends Pack {
 
     public @Nullable Biome getBiome(Key biomeId) {
         return biomes.get(biomeId);
-    }
-
-    public @Nullable Biome getBiome(int legacyId) {
-        return legacyBiomes.forId(legacyId);
     }
 
     public @Nullable BlockState getDefaultBlockState(Key blockId) {

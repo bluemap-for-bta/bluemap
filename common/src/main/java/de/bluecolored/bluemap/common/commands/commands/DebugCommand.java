@@ -41,7 +41,6 @@ import de.bluecolored.bluemap.core.world.Chunk;
 import de.bluecolored.bluemap.core.world.ChunkConsumer;
 import de.bluecolored.bluemap.core.world.LightData;
 import de.bluecolored.bluemap.core.world.World;
-import de.bluecolored.bluemap.core.world.mca.chunk.MCAChunk;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 
@@ -125,9 +124,6 @@ public class DebugCommand {
                         .append(details(BASE_COLOR, TextFormat.stripNulls(
                                 item("is generated", chunk.isGenerated()),
                                 item("has lightdata", chunk.hasLightData()),
-                                chunk instanceof MCAChunk mcaChunk ?
-                                        item("data-version", mcaChunk.getDataVersion()) :
-                                        null,
                                 item("inhabited-time", chunk.getInhabitedTime())
                         )))
                 ),

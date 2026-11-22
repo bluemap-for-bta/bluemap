@@ -29,7 +29,7 @@ import de.bluecolored.bluemap.api.BlueMapWorld;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.core.world.World;
-import de.bluecolored.bluemap.core.world.mca.MCAWorld;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -61,8 +61,8 @@ public class BlueMapWorldImpl implements BlueMapWorld {
     @Deprecated
     public Path getSaveFolder() {
         World world = unpack(this.world);
-        if (world instanceof MCAWorld) {
-            return ((MCAWorld) world).getDimensionFolder();
+        if (world instanceof BtaWorld) {
+            return ((BtaWorld) world).getDimensionFolder();
         } else {
             throw new UnsupportedOperationException("This world-type has no save-folder.");
         }

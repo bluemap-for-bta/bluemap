@@ -30,7 +30,7 @@ import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.World;
-import de.bluecolored.bluemap.core.world.mca.MCAWorld;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -69,12 +69,12 @@ public interface Server {
      */
     default Optional<ServerWorld> getServerWorld(World world) {
         return SERVER_WORLD_CACHE.get(world, w -> {
-            if (w instanceof MCAWorld mcaWorld) {
+            if (w instanceof BtaWorld btaWorld) {
                 return getLoadedServerWorlds().stream()
                         .filter(serverWorld ->
                                 serverWorld.getWorldFolder().toAbsolutePath().normalize()
-                                        .equals(mcaWorld.getWorldFolder().toAbsolutePath().normalize()) &&
-                                        serverWorld.getDimension().equals(mcaWorld.getDimension())
+                                        .equals(btaWorld.getWorldFolder().toAbsolutePath().normalize()) &&
+                                        serverWorld.getDimension().equals(btaWorld.getDimension())
                         )
                         .findAny();
             }

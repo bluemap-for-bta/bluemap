@@ -96,3 +96,21 @@ General notes for restoring anything:
 **State:** only the registration was removed. `RenderPassType.ENTITIES` still exists, but it is not in `RenderPassType.REGISTRY`, which `HiresModelManager` iterates. All entity code (`core/.../map/hires/entity/`, `core/.../world/mca/entity/`, the entity-state resources) is untouched.
 
 **To re-enable:** add `ENTITIES` back to `REGISTRY`. For BTA you also need the world loader to provide entities from chunk NBT through `World.iterateEntities`, plus entity models for the BTA entities you want drawn (paintings and flags are likely candidates).
+
+---
+
+## Anvil (modern Minecraft) world loading
+
+**Removed in:** commit "Remove Anvil world loading".
+
+**What it did:** `WorldLoaderType.ANVIL` / `MCAWorld` loaded modern worlds (1.13+): chunk readers per data version (`Chunk_1_13`, `_1_15`, `_1_16`, `_1_18` with paletted sections via `PackedIntArrayAccess`), numeric legacy biomes (`LegacyBiomes`, also `DataPack.getBiome(int)`), dimension types from `level.dat`/`world_gen_settings.dat`, block entities (signs, banners, skulls) and entity chunks from `entities/` region files. It used BlueNBT with the adapters in `world/mca/data`.
+
+**Why removed:** this fork only renders BTA worlds (`WorldLoaderType.BTA`, `core/.../world/bta/`).
+
+**Files removed:** `core/.../world/mca/{chunk,data,entity,blockentity}/`, `MCAUtil`, `MCAWorld`, `PackedIntArrayAccess`.
+
+**Kept (used by the BTA loader):** `ChunkGrid`, `ChunkLoader`, `MCAWorldRegionWatchService`, `region/MCARegion` (reads `.mcr` too) and `region/RegionType`. The `.mca` region type was dropped from the registry, so the only type is `MCR`, which is also the default.
+
+**Rewired:** `Server.getServerWorld` and `BlueMapWorldImpl.getSaveFolder` use `BtaWorld`; the debug command no longer shows "data-version"; the default loader (`MapConfig.loader`, `ConfigManager` serializer default) is `bluemap:bta`.
+
+**To restore:** bring back the files above from `v5.29`, add `ANVIL` to `WorldLoaderType.REGISTRY` and `MCA` to `RegionType.REGISTRY`, and re-add the `MCAWorld` branches in the four places listed. Check the restored code for Java 21+ features (it was converted to Java 17 before removal, see the "Target Java 17" commit).
