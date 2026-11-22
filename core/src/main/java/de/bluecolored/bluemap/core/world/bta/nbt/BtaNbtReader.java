@@ -29,6 +29,8 @@ import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -102,19 +104,20 @@ public final class BtaNbtReader {
             case TAG_STRING: return in.readUTF();
             case TAG_LIST: return readList(in, depth);
             case TAG_COMPOUND: return readCompound(in, depth);
+            // BTA writes the elements of these three array types little-endian (only the length is big-endian)
             case TAG_SHORT_ARRAY: {
                 short[] array = new short[readLength(in)];
-                for (int i = 0; i < array.length; i++) array[i] = in.readShort();
+                readLittleEndian(in, array.length * Short.BYTES).asShortBuffer().get(array);
                 return array;
             }
             case TAG_DOUBLE_ARRAY: {
                 double[] array = new double[readLength(in)];
-                for (int i = 0; i < array.length; i++) array[i] = in.readDouble();
+                readLittleEndian(in, array.length * Double.BYTES).asDoubleBuffer().get(array);
                 return array;
             }
             case TAG_LONG_ARRAY: {
                 long[] array = new long[readLength(in)];
-                for (int i = 0; i < array.length; i++) array[i] = in.readLong();
+                readLittleEndian(in, array.length * Long.BYTES).asLongBuffer().get(array);
                 return array;
             }
             default:
@@ -134,6 +137,12 @@ public final class BtaNbtReader {
             list.add(readPayload(in, elementType, depth + 1));
         }
         return list;
+    }
+
+    private static ByteBuffer readLittleEndian(DataInput in, int byteCount) throws IOException {
+        byte[] bytes = new byte[byteCount];
+        in.readFully(bytes);
+        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
     }
 
     private static int readLength(DataInput in) throws IOException {

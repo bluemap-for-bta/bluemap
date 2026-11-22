@@ -31,7 +31,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -74,9 +78,10 @@ public class BtaNbtReaderTest {
         name(d, 10, "nested");
         name(d, 1, "flag"); d.writeByte(1);
         d.writeByte(0);
-        name(d, 11, "shorts"); d.writeInt(2); d.writeShort(-1); d.writeShort(300);
-        name(d, 12, "doubles"); d.writeInt(2); d.writeDouble(0.5); d.writeDouble(-1.0);
-        name(d, 13, "longs"); d.writeInt(2); d.writeLong(Long.MIN_VALUE); d.writeLong(42);
+        // array elements are little-endian in BTA's format, the length prefix is big-endian
+        name(d, 11, "shorts"); d.writeInt(2); d.write(littleEndian(4).putShort((short) -1).putShort((short) 300).array());
+        name(d, 12, "doubles"); d.writeInt(2); d.write(littleEndian(16).putDouble(0.5).putDouble(-1.0).array());
+        name(d, 13, "longs"); d.writeInt(2); d.write(littleEndian(16).putLong(Long.MIN_VALUE).putLong(42).array());
         d.writeByte(0);
 
         BtaCompound c = parse(out);
@@ -167,23 +172,40 @@ public class BtaNbtReaderTest {
         assertTrue(level.get("zPos") instanceof Integer);
         assertEquals(3, level.getInt("Version", -1));
 
+        Set<Integer> blockIds = new TreeSet<>();
         List<BtaCompound> sections = level.getCompoundList("Sections");
         assertEquals(16, sections.size());
         for (BtaCompound section : sections) {
             int y = section.getInt("yPos", -1);
             assertTrue(y >= 0 && y <= 15);
             short[] blocks = section.getShortArray("Blocks");
-            if (blocks != null) assertEquals(4096, blocks.length);
+            if (blocks != null) {
+                assertEquals(4096, blocks.length);
+                for (short id : blocks) blockIds.add(id & 0xFFFF);
+            }
         }
+        // ids from BTA 8.0.1's registry: stone (1) and grass (200) must appear in a surface chunk
+        assertTrue(blockIds.contains(1), "stone missing, ids: " + blockIds);
+        assertTrue(blockIds.contains(200), "grass missing, ids: " + blockIds);
+        assertTrue(blockIds.stream().allMatch(id -> id < 2048), "implausible block ids: " + blockIds);
 
-        assertEquals(256, level.getShortArray("HeightMap").length);
-        assertEquals(256, level.getDoubleArray("TemperatureMap").length);
+        short[] heightMap = level.getShortArray("HeightMap");
+        assertEquals(256, heightMap.length);
+        for (short height : heightMap) assertTrue(height >= 0 && height <= 256, "implausible height " + height);
+
+        double[] temperatures = level.getDoubleArray("TemperatureMap");
+        assertEquals(256, temperatures.length);
+        for (double temperature : temperatures) assertTrue(temperature >= -1 && temperature <= 2, "implausible temperature " + temperature);
 
         BtaCompound biomes = level.getCompound("Registries").getCompound("Biomes");
         assertNotNull(biomes);
         assertFalse(biomes.keys().isEmpty());
         for (String key : biomes.keys())
             assertTrue(biomes.get(key) instanceof Integer, key);
+    }
+
+    private static ByteBuffer littleEndian(int size) {
+        return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
     }
 
 }
