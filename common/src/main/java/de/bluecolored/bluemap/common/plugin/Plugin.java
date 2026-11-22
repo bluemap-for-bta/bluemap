@@ -25,10 +25,8 @@
 package de.bluecolored.bluemap.common.plugin;
 
 import com.flowpowered.math.vector.Vector2i;
-import de.bluecolored.bluemap.common.BlueMapConfiguration;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.InterruptableReentrantLock;
-import de.bluecolored.bluemap.common.MissingResourcesException;
 import de.bluecolored.bluemap.common.api.BlueMapAPIImpl;
 import de.bluecolored.bluemap.common.config.*;
 import de.bluecolored.bluemap.common.debug.StateDumper;
@@ -140,7 +138,7 @@ public class Plugin implements ServerEventListener {
 
                 //load configs
                 BlueMapConfigManager configManager = BlueMapConfigManager.builder()
-                        .minecraftVersion(serverInterface.getMinecraftVersion())
+                        .gameVersion(serverInterface.getGameVersion())
                         .configRoot(serverInterface.getConfigFolder())
                         .packsFolder(packsFolder)
                         .modsFolder(serverInterface.getModsFolder().orElse(null))
@@ -167,7 +165,7 @@ public class Plugin implements ServerEventListener {
                         BlueMap.VERSION,
                         BlueMap.GIT_HASH,
                         implementationType,
-                        serverInterface.getMinecraftVersion()
+                        serverInterface.getGameVersion()
                 ));
 
                 //load plugin state
@@ -184,23 +182,8 @@ public class Plugin implements ServerEventListener {
                 //create bluemap-service
                 blueMap = new BlueMapService(configManager, preloadedResourcePack);
 
-                //try load resources
-                try {
-                    blueMap.getOrLoadResourcePack();
-                } catch (MissingResourcesException ex) {
-                    Logger.global.logWarning("BlueMap is missing important resources!");
-                    Logger.global.logWarning("You must accept the required file download in order for BlueMap to work!");
-
-                    BlueMapConfiguration configProvider = blueMap.getConfig();
-                    if (configProvider instanceof BlueMapConfigManager) {
-                        Logger.global.logWarning("Please check: " + ((BlueMapConfigManager) configProvider).getConfigManager().resolveConfigFile(BlueMapConfigManager.CORE_CONFIG_NAME).toAbsolutePath().normalize());
-                    }
-
-                    Logger.global.logInfo("If you have changed the config you can simply reload the plugin using: /bluemap reload");
-
-                    unload();
-                    return;
-                }
+                //load resources
+                blueMap.getOrLoadResourcePack();
 
                 //load maps
                 Map<String, BmMap> maps = blueMap.getOrLoadMaps();

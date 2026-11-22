@@ -46,8 +46,11 @@ public interface Server {
             .weakValues()
             .build();
 
+    /**
+     * Returns the version of the game this server is running, used for logging and the version command.
+     */
     @DebugDump
-    @Nullable String getMinecraftVersion();
+    @Nullable String getGameVersion();
 
     /**
      * Returns the Folder containing the configurations for the plugin

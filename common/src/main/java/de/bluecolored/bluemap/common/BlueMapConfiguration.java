@@ -35,7 +35,7 @@ import java.util.Map;
 
 public interface BlueMapConfiguration {
 
-    @Nullable String getMinecraftVersion();
+    @Nullable String getGameVersion();
 
     CoreConfig getCoreConfig();
 

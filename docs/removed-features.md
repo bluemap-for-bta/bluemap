@@ -63,3 +63,22 @@ General notes for restoring anything:
 **Files removed:** `common/src/main/java/de/bluecolored/bluemap/common/metrics/Metrics.java`.
 
 **Wiring removed:** the `metrics` field in `common/.../config/CoreConfig.java`; the `useMetricsConfig` builder parameter and the `.setConditional("metrics", …)` call in `BlueMapConfigManager`; the `${metrics<< … >>}` block in `config/core.conf`; `Server.isMetricsEnabled()`; the metrics `TimerTask` in `Plugin.load()`; the `Metrics.sendReportAsync` call in `BlueMapCLI`.
+
+---
+
+## Mojang client-jar download, EULA prompt and "Minecraft version"
+
+**Removed in:** commit "Replace Minecraft version with game version, remove Mojang download".
+
+**What it did:** on first load, BlueMap fetched Mojang's version manifest and downloaded the client jar for the configured Minecraft version (or the latest one) into the data folder. That jar was the vanilla resource pack and data pack, and its `pack.mcmeta` decided the resource- and data-pack formats. The download only ran after the user set `accept-download: true` in `core.conf`, which came with the Mojang EULA text. Until then, loading failed with `MissingResourcesException` and a "you must accept the download" warning. The CLI had `-v/--mc-version` to choose the version, and `/bluemap version` printed it.
+
+**Why removed:** BTA isn't modern Minecraft. Its textures and models come from the BTA client, through this project's extractor and resource pack (Phase 4), not from Mojang.
+
+**Files removed:** `core/.../resources/MinecraftVersion.java`, `core/.../resources/VersionManifest.java`, `common/.../MissingResourcesException.java`.
+
+**What replaced it:**
+- `BlueMapConfiguration.getMinecraftVersion()` and `Server.getMinecraftVersion()` became `getGameVersion()`. It is used only for logging and `/bluemap version` ("Game: …", or "unknown" when not set). The config-manager builder parameter `minecraftVersion` became `gameVersion`. The CLI currently doesn't set it; the BTA server will (Phase 3).
+- `BlueMapService` loads resources only from its pack roots: the `packs/` folder, mod jars, `defaultBlockstates.zip` and `resourceExtensions.zip`. Pack formats are fixed constants `RESOURCE_PACK_VERSION = 4` and `DATA_PACK_VERSION = 12` (upstream's earliest supported). They only decide which overlays apply. **Pending:** revisit them together with the BTA block namespace decision (Phase 2).
+- Removed config: the `acceptDownload` field in `CoreConfig` and the EULA/`accept-download` block in `core.conf`. Removed CLI option: `-v/--mc-version`. Removed handlers: the `MissingResourcesException` catch blocks in `Plugin.load()` and `BlueMapCLI.main`.
+
+**Things to know:** with no pack in `packs/`, BlueMap now starts and renders everything with missing textures instead of refusing to start. A clear "BTA resource pack missing" warning should be added when the extractor exists (Phase 4).

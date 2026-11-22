@@ -35,8 +35,6 @@ import java.time.Duration;
 @Getter
 public class CoreConfig {
 
-    private boolean acceptDownload = false;
-
     private int renderThreadCount = 1;
 
     private int renderThreadPriority = Thread.NORM_PRIORITY;

@@ -32,8 +32,7 @@ import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
 import de.bluecolored.bluemap.core.resources.DefaultBlockstatesConfig;
-import de.bluecolored.bluemap.core.resources.MinecraftVersion;
-import de.bluecolored.bluemap.core.resources.VersionManifest;
+import de.bluecolored.bluemap.core.resources.pack.PackVersion;
 import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.storage.Storage;
@@ -62,10 +61,15 @@ import java.util.zip.ZipOutputStream;
  */
 public class BlueMapService implements Closeable {
 
+    // There is no Minecraft client jar to read pack formats from anymore, so the formats are fixed.
+    // They only decide which overlays of packs (including BlueMap's resourceExtensions) apply.
+    // TODO(Phase 2): revisit together with the namespace decision for BTA blocks (see PLAN.md).
+    private static final PackVersion RESOURCE_PACK_VERSION = new PackVersion(4, 0); // Minecraft 1.13, the earliest format upstream supported
+    private static final PackVersion DATA_PACK_VERSION = new PackVersion(12, 0); // Minecraft 1.19.4, the earliest format upstream supported
+
     private final BlueMapConfiguration config;
     private final WebFilesManager webFilesManager;
 
-    private MinecraftVersion minecraftVersion;
     private ResourcePack resourcePack;
     private final Map<String, World> worlds;
     private final Map<String, BmMap> maps;
@@ -293,16 +297,12 @@ public class BlueMapService implements Closeable {
 
     public synchronized ResourcePack getOrLoadResourcePack() throws ConfigurationException, InterruptedException {
         if (resourcePack == null) {
-            MinecraftVersion minecraftVersion = getOrLoadMinecraftVersion();
-            Path vanillaResourcePack = minecraftVersion.getResourcePack();
-
             if (Thread.interrupted()) throw new InterruptedException();
 
             Deque<Path> packRoots = getPackRoots();
-            packRoots.addLast(vanillaResourcePack);
 
             try {
-                ResourcePack resourcePack = new ResourcePack(minecraftVersion.getResourcePackVersion());
+                ResourcePack resourcePack = new ResourcePack(RESOURCE_PACK_VERSION);
                 resourcePack.loadResources(packRoots);
                 this.resourcePack = resourcePack;
             } catch (IOException | RuntimeException e) {
@@ -315,16 +315,12 @@ public class BlueMapService implements Closeable {
     }
 
     public synchronized DataPack loadDataPack(List<Path> worldPacks) throws ConfigurationException, InterruptedException {
-        MinecraftVersion minecraftVersion = getOrLoadMinecraftVersion();
-        Path vanillaDataPack = minecraftVersion.getDataPack();
-
         if (Thread.interrupted()) throw new InterruptedException();
 
         Deque<Path> packRoots = getPackRoots(worldPacks);
-        packRoots.addLast(vanillaDataPack);
 
         try {
-            DataPack datapack = new DataPack(minecraftVersion.getDataPackVersion());
+            DataPack datapack = new DataPack(DATA_PACK_VERSION);
             datapack.loadResources(packRoots);
             return datapack;
         } catch (IOException | RuntimeException e) {
@@ -387,29 +383,6 @@ public class BlueMapService implements Closeable {
         packRoots.add(updateResourceExtensionsPack());
 
         return packRoots;
-    }
-
-    public synchronized MinecraftVersion getOrLoadMinecraftVersion() throws ConfigurationException {
-        if (this.minecraftVersion == null) {
-            try {
-                this.minecraftVersion = MinecraftVersion.load(
-                        config.getMinecraftVersion(),
-                        config.getCoreConfig().getData(),
-                        config.getCoreConfig().isAcceptDownload()
-                );
-            } catch (IOException ex) {
-                if (!config.getCoreConfig().isAcceptDownload()) {
-                    throw new MissingResourcesException();
-                } else {
-                    throw new ConfigurationException("""
-                            BlueMap was not able to download some important resources!
-                            Make sure BlueMap is able to connect to mojang-servers (%s)."""
-                            .formatted(VersionManifest.DOMAIN), ex);
-                }
-            }
-        }
-
-        return this.minecraftVersion;
     }
 
     private synchronized Path updateResourceExtensionsPack() throws ConfigurationException {

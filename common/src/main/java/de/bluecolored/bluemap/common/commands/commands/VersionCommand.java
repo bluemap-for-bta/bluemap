@@ -33,6 +33,8 @@ import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 
+import java.util.Objects;
+
 import static de.bluecolored.bluemap.common.commands.TextFormat.*;
 import static net.kyori.adventure.text.Component.text;
 
@@ -50,7 +52,7 @@ public class VersionCommand {
                         details(BASE_COLOR,
                                 text(BlueMap.GIT_HASH),
                                 format("Implementation: %", text(plugin.getImplementationType()).color(HIGHLIGHT_COLOR)),
-                                format("Minecraft: %", text(plugin.getBlueMap().getOrLoadMinecraftVersion().getId()).color(HIGHLIGHT_COLOR))
+                                format("Game: %", text(Objects.requireNonNullElse(plugin.getBlueMap().getConfig().getGameVersion(), "unknown")).color(HIGHLIGHT_COLOR))
                         ),
                         format("Available Processors: %", text(Runtime.getRuntime().availableProcessors()).color(HIGHLIGHT_COLOR)).color(BASE_COLOR),
                         format("Available Memory: %", text(Math.round(Runtime.getRuntime().maxMemory() / 1024.0 / 1024.0 / 102.4) / 10.0 + " GiB").color(HIGHLIGHT_COLOR)).color(BASE_COLOR)

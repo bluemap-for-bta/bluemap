@@ -67,14 +67,14 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
     private final Map<String, MapConfig> mapConfigs;
     private final Map<String, StorageConfig> storageConfigs;
     private final Path packsFolder;
-    private final @Nullable String minecraftVersion;
+    private final @Nullable String gameVersion;
     private final @Nullable Path modsFolder;
     private final @Nullable Map<Key, BlockState> defaultBlockStates;
 
     @Builder
     private BlueMapConfigManager(
             @NonNull Path configRoot,
-            @Nullable String minecraftVersion,
+            @Nullable String gameVersion,
             @Nullable Path defaultDataFolder,
             @Nullable Path defaultWebroot,
             @Nullable Collection<ServerWorld> autoConfigWorlds,
@@ -101,7 +101,7 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
         this.storageConfigs = Collections.unmodifiableMap(loadStorageConfigs(webappConfig.getWebroot()));
         this.mapConfigs = Collections.unmodifiableMap(loadMapConfigs(autoConfigWorlds));
         this.packsFolder = packsFolder;
-        this.minecraftVersion = minecraftVersion;
+        this.gameVersion = gameVersion;
         this.modsFolder = modsFolder;
         this.defaultBlockStates = defaultBlockStates;
     }
@@ -119,7 +119,6 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                         configManager.loadConfigTemplate(CORE_CONFIG_NAME)
                                 .setVariable("timestamp", LocalDateTime.now().withNano(0).toString())
                                 .setVariable("version", BlueMap.VERSION)
-                                .setVariable("mcVersion", minecraftVersion)
                                 .setVariable("data", formatPath(defaultDataFolder))
                                 .setVariable("implementation", "bukkit")
                                 .setVariable("render-thread-count", Integer.toString(suggestRenderThreadCount()))

@@ -25,9 +25,7 @@
 package de.bluecolored.bluemap.cli;
 
 import de.bluecolored.bluemap.api.gson.MarkerGson;
-import de.bluecolored.bluemap.common.BlueMapConfiguration;
 import de.bluecolored.bluemap.common.BlueMapService;
-import de.bluecolored.bluemap.common.MissingResourcesException;
 import de.bluecolored.bluemap.common.api.BlueMapAPIImpl;
 import de.bluecolored.bluemap.common.commands.TextFormat;
 import de.bluecolored.bluemap.common.config.*;
@@ -69,7 +67,6 @@ public class BlueMapCLI {
 
     private static boolean shutdownInProgress = false;
 
-    private String minecraftVersion = null;
     private Path configFolder = Path.of("config");
     private Path modsFolder = null;
 
@@ -369,16 +366,11 @@ public class BlueMapCLI {
             }
 
             //minecraft version
-            if (cmd.hasOption("v")) {
-                cli.minecraftVersion = cmd.getOptionValue("v");
-            }
-
             Path packsFolder = cli.configFolder.resolve("packs");
             Files.createDirectories(packsFolder);
 
             // load configs
             BlueMapConfigManager configs = BlueMapConfigManager.builder()
-                    .minecraftVersion(cli.minecraftVersion)
                     .configRoot(cli.configFolder)
                     .modsFolder(cli.modsFolder)
                     .packsFolder(packsFolder)
@@ -444,16 +436,6 @@ public class BlueMapCLI {
                 System.exit(1);
             }
 
-        } catch (MissingResourcesException e) {
-            Logger.global.logWarning("BlueMap is missing important resources!");
-            Logger.global.logWarning("You must accept the required file download in order for BlueMap to work!");
-            if (blueMap != null) {
-                BlueMapConfiguration configProvider = blueMap.getConfig();
-                if (configProvider instanceof BlueMapConfigManager) {
-                    Logger.global.logWarning("Please check: " + ((BlueMapConfigManager) configProvider).getConfigManager().resolveConfigFile(BlueMapConfigManager.CORE_CONFIG_NAME).toAbsolutePath().normalize());
-                }
-            }
-            System.exit(2);
         } catch (ParseException e) {
             Logger.global.logError("Failed to parse provided arguments!", e);
             BlueMapCLI.printHelp();
@@ -495,14 +477,6 @@ public class BlueMapCLI {
                 .get()
         );
 
-        options.addOption(
-                Option.builder("v")
-                .longOpt("mc-version")
-                .hasArg()
-                .argName("mc-version")
-                .desc("Sets the minecraft-version, used e.g. to load resource-packs correctly. Defaults to the latest compatible version.")
-                .get()
-            );
 
         options.addOption(
                 Option.builder("l")
