@@ -365,7 +365,6 @@ public class BlueMapCLI {
                 }
             }
 
-            //minecraft version
             Path packsFolder = cli.configFolder.resolve("packs");
             Files.createDirectories(packsFolder);
 
@@ -379,6 +378,7 @@ public class BlueMapCLI {
                     .defaultDataFolder(Path.of("data"))
                     .defaultWebroot(Path.of("web"))
                     .build();
+            if (configs.getGameVersion() != null) Logger.global.logInfo("Game: " + configs.getGameVersion());
 
             //apply new file-logger config
             CoreConfig coreConfig = configs.getCoreConfig();

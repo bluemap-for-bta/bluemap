@@ -33,6 +33,8 @@ import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
 import de.bluecolored.bluemap.core.util.FileHelper;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
+import de.bluecolored.bluemap.core.world.WorldLoaderType;
+import de.bluecolored.bluemap.core.world.bta.BtaRegistry;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import lombok.Builder;
 import lombok.Getter;
@@ -102,7 +104,7 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
         this.storageConfigs = Collections.unmodifiableMap(loadStorageConfigs(webappConfig.getWebroot()));
         this.mapConfigs = Collections.unmodifiableMap(loadMapConfigs(autoConfigWorlds));
         this.packsFolder = packsFolder;
-        this.gameVersion = gameVersion;
+        this.gameVersion = gameVersion != null ? gameVersion : detectBtaVersion(mapConfigs.values());
         this.modsFolder = modsFolder;
         this.defaultBlockStates = defaultBlockStates;
     }
@@ -394,7 +396,7 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 .setVariable("sky-color", "#7dabff")
                 .setVariable("void-color", "#000000")
                 .setVariable("ambient-light", "0.1")
-                .setVariable("remove-caves-below-y", "55")
+                .setVariable("remove-caves-below-y", Integer.toString(btaCaveRemovalY(worldFolder, dimension)))
                 .setConditional("remove-nether-ceiling", false);
     }
 
@@ -410,7 +412,47 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 .setVariable("void-color", "#150000")
                 .setVariable("ambient-light", "0.6")
                 .setVariable("remove-caves-below-y", "-10000")
-                .setConditional("remove-nether-ceiling", true);
+                .setConditional("remove-nether-ceiling", true)
+                .setVariable("nether-ceiling-min-y", Integer.toString(btaRoofMaxY(worldFolder, dimension) - NETHER_ROOF_THICKNESS))
+                .setVariable("nether-ceiling-max-y", Integer.toString(btaRoofMaxY(worldFolder, dimension)));
+    }
+
+    // Fallbacks when the world's bta-registry.json isn't available yet (e.g. the CLI writes its templates before a
+    // world is configured). They match BTA 8.0.1's "extended" overworld (sea level 128) and its 256-high nether.
+    private static final int DEFAULT_BTA_SEA_LEVEL = 128;
+    private static final int DEFAULT_BTA_MAX_Y = 255;
+    // BTA's nether roof is solid from about 20 blocks below the top of the world (bedrock in the top 10).
+    private static final int NETHER_ROOF_THICKNESS = 20;
+    // Like upstream's default of 55 for a sea level of 63: start hiding dark caves a little below sea level.
+    private static final int CAVE_REMOVAL_BELOW_SEA_LEVEL = 8;
+
+    private int btaCaveRemovalY(Path worldFolder, Key dimension) {
+        BtaRegistry.DimensionInfo info = btaDimension(worldFolder, dimension);
+        return (info != null ? info.getOceanY() : DEFAULT_BTA_SEA_LEVEL) - CAVE_REMOVAL_BELOW_SEA_LEVEL;
+    }
+
+    private int btaRoofMaxY(Path worldFolder, Key dimension) {
+        BtaRegistry.DimensionInfo info = btaDimension(worldFolder, dimension);
+        return info != null ? info.getMaxY() : DEFAULT_BTA_MAX_Y;
+    }
+
+    private static BtaRegistry.@Nullable DimensionInfo btaDimension(Path worldFolder, Key dimension) {
+        try {
+            return BtaRegistry.load(BtaRegistry.resolvePath(worldFolder, null)).getDimension(dimension);
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /** The game version for logs and the version command, taken from the first BTA map whose registry loads. */
+    private static @Nullable String detectBtaVersion(Collection<MapConfig> mapConfigs) {
+        for (MapConfig mapConfig : mapConfigs) {
+            if (mapConfig.getLoader() != WorldLoaderType.BTA || mapConfig.getWorld() == null) continue;
+            try {
+                return "Better than Adventure! " + BtaRegistry.load(BtaRegistry.resolvePath(mapConfig.getWorld(), mapConfig.getBtaRegistry())).getGameVersion();
+            } catch (IOException ignored) {}
+        }
+        return null;
     }
 
     // BTA's sky-island dimension: open sky, no floor

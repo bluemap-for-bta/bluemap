@@ -190,6 +190,7 @@ public class BtaRegistry {
                     world.get("worldType").getAsString(),
                     world.get("minY").getAsInt(),
                     world.get("maxY").getAsInt(),
+                    world.get("oceanY").getAsInt(),
                     world.get("hasCeiling").getAsBoolean(),
                     world.get("hasFloor").getAsBoolean()
             );
@@ -251,15 +252,17 @@ public class BtaRegistry {
         private final double worldScale;
         private final String worldType;
         private final int minY, maxY;
+        private final int oceanY;
         private final boolean hasCeiling, hasFloor;
 
-        private DimensionInfo(int id, Key key, double worldScale, String worldType, int minY, int maxY, boolean hasCeiling, boolean hasFloor) {
+        private DimensionInfo(int id, Key key, double worldScale, String worldType, int minY, int maxY, int oceanY, boolean hasCeiling, boolean hasFloor) {
             this.id = id;
             this.key = key;
             this.worldScale = worldScale;
             this.worldType = worldType;
             this.minY = minY;
             this.maxY = maxY;
+            this.oceanY = oceanY;
             this.hasCeiling = hasCeiling;
             this.hasFloor = hasFloor;
         }
