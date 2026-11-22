@@ -1,0 +1,65 @@
+# Removed upstream features
+
+This fork removed parts of BlueMap 5.29 that BTA doesn't need right now. Each section says what the feature did, every place it was wired in, and how to bring it back. The original code is always available at the upstream tag **`v5.29`** in this repo (`git show v5.29:<path>`, or `git checkout v5.29 -- <path>` to restore files).
+
+General notes for restoring anything:
+- This fork targets **Java 17**. Code restored from `v5.29` may use Java 21+ features. Upstream's style of fixes is described in the "Target Java 17" commit message (`git log --grep "Target Java 17"`). Unless noted below, the removed files were checked and contain none.
+- Keep package names (`de.bluecolored.bluemap.*`) unchanged so diffs against upstream stay small.
+- Add the restored feature as a module behind a config option where possible (see `../PLAN.md`, modularity decision).
+
+---
+
+## SQL storage (MySQL / MariaDB / PostgreSQL / SQLite)
+
+**Removed in:** commit "Remove SQL storage".
+
+**What it did:** an alternative to file storage that keeps map tiles and metadata in a database. Users created a storage config with `storage-type: sql`, a JDBC `connection-url`, connection properties (user and password), `max-connections`, an optional custom JDBC driver jar and class, and a compression setting. Maps chose it with `storage: "<config-name>"` in their map config.
+
+**Files removed (restore all from `v5.29`):**
+- `core/src/main/java/de/bluecolored/bluemap/core/storage/sql/`: `SQLStorage`, `SQLMapStorage`, `SQLGridStorage`, `SQLItemStorage`, `Database` (connection pool), `PageSpliterator`, and `commandset/` (`CommandSet`, `AbstractCommandSet`, and one SQL dialect class each for `MySQLCommandSet`, `PostgreSQLCommandSet` and `SqliteCommandSet`).
+- `common/src/main/java/de/bluecolored/bluemap/common/config/storage/`: `SQLConfig`, `Dialect` (picks a command set from the JDBC URL), `CommandSetProvider`.
+- `common/src/main/resources/de/bluecolored/bluemap/config/storages/sql.conf`: the commented example config written on first start.
+
+**Wiring to re-add:**
+1. `common/.../config/storage/StorageType.java`: the `SQL` constant (`new Impl(Key.bluemap("sql"), SQLConfig.class)`) and its entry in `REGISTRY`.
+2. `common/.../config/BlueMapConfigManager.java`: the `SQL_STORAGE_CONFIG_NAME` constant (`STORAGES_CONFIG_FOLDER_NAME + "/sql"`) and, in `loadStorageConfigs`, the second `Files.writeString(...)` that writes `sql.conf` next to `file.conf` when the storages folder is first created.
+3. `common/.../commands/commands/StoragesCommand.java`: the `instanceof SQLConfig` block that prints "Dialect" and "Compression" in `/bluemap storages <id>`, plus its import.
+4. `core/build.gradle.kts`: `api ( libs.commons.dbcp2 ) { exclude ( group = "jakarta.transaction", module = "jakarta.transaction-api" ) }`.
+5. `gradle/libs.versions.toml`: `commons-dbcp2 = { module = "org.apache.commons:commons-dbcp2", version = "2.14.0" }` (Java 8 bytecode, fine on 17).
+
+**Things to know:**
+- JDBC drivers were **not** bundled upstream. The runtime (server) had to provide one, or users pointed the config at a driver jar. On BTA nothing provides drivers, so bundling one (e.g. SQLite) or documenting the driver-jar option would be needed.
+- Removed code checked: no Java 21+ features.
+- If restored inside the BTA mod jar, also check that dbcp2, commons-pool and commons-logging get renamed when bundled (shading), the same as BlueMap's other libraries.
+
+---
+
+## Addon loader (third-party jar addons)
+
+**Removed in:** commit "Remove addon loader and metrics".
+
+**What it did:** at startup, scanned the `packs/` config folder for `.jar` files that declared themselves as BlueMap addons, worked out a load order from their declared dependencies and loaded them with a combined class loader. Addons then used BlueMapAPI.
+
+**Why removed:** in this fork, optional features are internal modules, and other BTA mods integrate as Fabric mods using BlueMapAPI. A second plug-in system would duplicate Fabric. BlueMapAPI itself is **kept**.
+
+**Files removed:** `common/src/main/java/de/bluecolored/bluemap/common/addons/` (`AddonLoader`, `Addon`, `AddonInfo`, `LoadedAddon`, `CombinedClassLoader`).
+
+**Wiring to re-add:**
+1. `common/.../plugin/Plugin.java` in `load()`: `AddonLoader.INSTANCE.tryLoadAddons(packsFolder);` right after the packs folder is created, plus its import.
+2. `implementations/cli/.../BlueMapCLI.java` in `main`: the same call after `Files.createDirectories(packsFolder)`, plus its import.
+
+**Things to know:** removed code checked, no Java 21+ features. The packs folder is still created, because it is also the resource-pack folder.
+
+---
+
+## Usage metrics
+
+**Removed in:** commit "Remove addon loader and metrics".
+
+**What it did:** sent a small report (implementation type, BlueMap version, Minecraft version) to `https://metrics.bluecolored.de/bluemap/` one minute after start and every 30 minutes after that (Plugin), and once per run (CLI). It was controlled by `metrics: true|false` in `core.conf`, and platforms could override it through `Server.isMetricsEnabled()`.
+
+**Why removed:** the endpoint belongs to upstream BlueMap's author; reports from this fork would misrepresent their stats. **Do not restore it pointing at upstream's endpoint.** If this project ever wants its own metrics, design it fresh, opt-in and documented.
+
+**Files removed:** `common/src/main/java/de/bluecolored/bluemap/common/metrics/Metrics.java`.
+
+**Wiring removed:** the `metrics` field in `common/.../config/CoreConfig.java`; the `useMetricsConfig` builder parameter and the `.setConditional("metrics", …)` call in `BlueMapConfigManager`; the `${metrics<< … >>}` block in `config/core.conf`; `Server.isMetricsEnabled()`; the metrics `TimerTask` in `Plugin.load()`; the `Metrics.sendReportAsync` call in `BlueMapCLI`.
