@@ -49,6 +49,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import static de.bluecolored.bluemap.core.util.DurationUtil.isPositive;
+
 public class MapUpdateService extends Thread {
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(0);
@@ -99,7 +101,7 @@ public class MapUpdateService extends Thread {
         this.regionFingerprints = new HashMap<>();
         this.watchService = map.getWorld().createRegionWatchService();
         this.verboseLog = verbose ? Logger.global::logInfo : Logger.global::logDebug;
-        this.onFullUpdate = onFullUpdate != null ? onFullUpdate : _ -> {};
+        this.onFullUpdate = onFullUpdate != null ? onFullUpdate : unused -> {};
     }
 
     @Override
@@ -107,8 +109,8 @@ public class MapUpdateService extends Thread {
         verboseLog.accept("Started watching map '" + map.getId() + "' for updates...");
 
         synchronized (this) {
-            if (!closed && fullUpdateInterval.isPositive()) {
-                Duration delay = Instant.now().until(lastFullUpdate.plus(fullUpdateInterval));
+            if (!closed && isPositive(fullUpdateInterval)) {
+                Duration delay = Duration.between(Instant.now(), lastFullUpdate.plus(fullUpdateInterval));
                 if (delay.isNegative()) delay = Duration.ZERO;
                 fullUpdateTask = BlueMap.SCHEDULER.scheduleAtFixedRate(
                         this::fullUpdate,
@@ -116,7 +118,7 @@ public class MapUpdateService extends Thread {
                 );
             }
 
-            if (!closed && regionCheckInterval.isPositive()) {
+            if (!closed && isPositive(regionCheckInterval)) {
                 long interval = regionCheckInterval.toMillis();
                 regionCheckTask = BlueMap.SCHEDULER.scheduleWithFixedDelay(
                         this::checkRegions,

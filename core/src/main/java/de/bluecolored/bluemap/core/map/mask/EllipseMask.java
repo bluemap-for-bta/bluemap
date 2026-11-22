@@ -26,6 +26,7 @@ package de.bluecolored.bluemap.core.map.mask;
 
 import com.flowpowered.math.vector.Vector2d;
 import de.bluecolored.bluemap.core.util.Tristate;
+import de.bluecolored.bluemap.core.util.math.MathUtil;
 
 public class EllipseMask implements Mask {
 
@@ -78,8 +79,8 @@ public class EllipseMask implements Mask {
         ) return Tristate.TRUE;
 
         // if the closest point of the rectangle is outside then it's fully out
-        double closestX = Math.clamp(center.getX(), minX, maxX);
-        double closestZ = Math.clamp(center.getY(), minZ, maxZ);
+        double closestX = MathUtil.clamp(center.getX(), minX, maxX);
+        double closestZ = MathUtil.clamp(center.getY(), minZ, maxZ);
         if (!testXZ(closestX, closestZ)) return Tristate.FALSE;
 
         // else its on the circles border

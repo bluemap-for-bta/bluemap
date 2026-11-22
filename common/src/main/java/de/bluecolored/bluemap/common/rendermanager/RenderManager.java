@@ -24,6 +24,7 @@
  */
 package de.bluecolored.bluemap.common.rendermanager;
 
+import de.bluecolored.bluemap.core.util.math.MathUtil;
 import de.bluecolored.bluemap.core.logger.Logger;
 
 import java.util.*;
@@ -355,7 +356,7 @@ public class RenderManager {
         private WorkerThread(int threadPriority) {
             this.id = RenderManager.this.nextWorkerThreadIndex.getAndIncrement();
             this.setName("BlueMap-RenderThread-" + RenderManager.this.id + "-" + this.id);
-            this.setPriority(Math.clamp(threadPriority, Thread.MIN_PRIORITY, Thread.MAX_PRIORITY));
+            this.setPriority(MathUtil.clamp(threadPriority, Thread.MIN_PRIORITY, Thread.MAX_PRIORITY));
         }
 
         @Override

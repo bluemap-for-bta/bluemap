@@ -70,7 +70,7 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
         register(".*", new MapStorageRequestHandler(mapStorage));
 
         if (useSSE) {
-            register("live/sse", "", _ -> {
+            register("live/sse", "", unused -> {
                 HttpResponse response = new HttpResponse(HttpStatusCode.OK);
                 response.setHeader("Content-Type", "text/event-stream");
                 response.setHeader("Cache-Control", "no-store");

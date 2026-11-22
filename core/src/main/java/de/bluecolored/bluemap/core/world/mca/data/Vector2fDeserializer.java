@@ -38,6 +38,7 @@ public class Vector2fDeserializer implements TypeDeserializer<Vector2f> {
     public Vector2f read(NBTReader reader) throws IOException {
         TagType tag = reader.peek();
 
+        if (tag == null) throw new IllegalStateException("Unexpected tag-type: " + tag);
         return switch (tag) {
 
             case INT_ARRAY, LONG_ARRAY, BYTE_ARRAY -> {
@@ -73,7 +74,7 @@ public class Vector2fDeserializer implements TypeDeserializer<Vector2f> {
                 yield new Vector2f(x, y);
             }
 
-            case null, default -> throw new IllegalStateException("Unexpected tag-type: " + tag);
+            default -> throw new IllegalStateException("Unexpected tag-type: " + tag);
 
         };
     }

@@ -88,6 +88,8 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import static de.bluecolored.bluemap.core.util.DurationUtil.isPositive;
+
 @Getter
 public class Plugin implements ServerEventListener {
 
@@ -267,7 +269,8 @@ public class Plugin implements ServerEventListener {
                                         new BlueMapResponseModifier(webRequestHandler, webserverConfig.getAdditionalHeaders()),
                                         webserverConfig.getLog().getFormat(),
                                         webLogger
-                                )
+                                ),
+                                webserverConfig.getMaxConnectionThreads()
                         );
                         webServer.bind(new InetSocketAddress(
                                 webserverConfig.resolveIp(),
@@ -362,13 +365,13 @@ public class Plugin implements ServerEventListener {
 
                 //update all (non frozen) maps
                 Duration fullUpdateInterval = coreConfig.getFullUpdateInterval();
-                if (fullUpdateInterval.isPositive()) {
+                if (isPositive(fullUpdateInterval)) {
                     renderManager.scheduleRenderTasksNext(maps.values().stream()
                             .filter(map -> pluginState.getMapState(map).isUpdateEnabled())
                             .filter(map -> {
                                 Instant nextUpdate = pluginState.getMapState(map).getLastFullUpdate().plus(fullUpdateInterval);
-                                Duration delay = Instant.now().until(nextUpdate);
-                                return !delay.isPositive();
+                                Duration delay = Duration.between(Instant.now(), nextUpdate);
+                                return !isPositive(delay);
                             })
                             .sorted(Comparator.comparing(bmMap -> bmMap.getMapSettings().getSorting()))
                             .peek(map -> pluginState.getMapState(map).setLastFullUpdate(Instant.now()))

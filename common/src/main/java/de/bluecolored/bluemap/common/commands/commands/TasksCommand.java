@@ -51,7 +51,7 @@ public class TasksCommand {
     public Component taskList() {
         Map<RenderTask, Long> completedTasks = plugin.getRenderManager().getCompletedTasks();
         List<RenderTask> scheduledTasks = plugin.getRenderManager().getScheduledRenderTasks();
-        RenderTask currentTask = scheduledTasks.isEmpty() ? null : scheduledTasks.removeFirst();
+        RenderTask currentTask = scheduledTasks.isEmpty() ? null : scheduledTasks.remove(0);
 
         List<Component> tasks = new LinkedList<>();
 

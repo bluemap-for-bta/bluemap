@@ -37,6 +37,7 @@ public class Vector3iDeserializer implements TypeDeserializer<Vector3i> {
     public Vector3i read(NBTReader reader) throws IOException {
         TagType tag = reader.peek();
 
+        if (tag == null) throw new IllegalStateException("Unexpected tag-type: " + tag);
         return switch (tag) {
 
             case INT_ARRAY, LONG_ARRAY, BYTE_ARRAY -> {
@@ -75,7 +76,7 @@ public class Vector3iDeserializer implements TypeDeserializer<Vector3i> {
                 yield new Vector3i(x, y, z);
             }
 
-            case null, default -> throw new IllegalStateException("Unexpected tag-type: " + tag);
+            default -> throw new IllegalStateException("Unexpected tag-type: " + tag);
 
         };
     }

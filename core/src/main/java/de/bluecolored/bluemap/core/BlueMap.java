@@ -31,6 +31,7 @@ import org.spongepowered.configurate.gson.GsonConfigurationLoader;
 import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class BlueMap {
 
@@ -72,11 +73,10 @@ public class BlueMap {
             false
     );
 
-    private static final Thread.Builder.OfPlatform schedulerThreadBuilder = Thread.ofPlatform()
-            .daemon()
-            .name("BlueMap-Scheduler-", 0);
+    private static final AtomicInteger schedulerThreadCounter = new AtomicInteger();
     public static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1, runnable -> {
-        Thread thread = schedulerThreadBuilder.unstarted(runnable);
+        Thread thread = new Thread(runnable, "BlueMap-Scheduler-" + schedulerThreadCounter.getAndIncrement());
+        thread.setDaemon(true);
         // use current classloader, this fixes ClassLoading issues with forge
         thread.setContextClassLoader(BlueMap.class.getClassLoader());
         return thread;

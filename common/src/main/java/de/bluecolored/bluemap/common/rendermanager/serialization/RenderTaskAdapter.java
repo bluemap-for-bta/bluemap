@@ -32,6 +32,7 @@ import de.bluecolored.bluenbt.*;
 import lombok.Getter;
 
 import java.io.IOException;
+import java.util.Objects;
 
 public class RenderTaskAdapter implements TypeAdapter<RenderTask> {
 
@@ -56,13 +57,12 @@ public class RenderTaskAdapter implements TypeAdapter<RenderTask> {
 
     @Override
     public void write(RenderTask value, NBTWriter writer) throws IOException {
-        switch (value) {
-            case MapPurgeTask task -> writeWith(task, mapPurgeTaskAdapter, writer);
-            case MapSaveTask task -> writeWith(task, mapSaveTaskAdapter, writer);
-            case MapUpdateTask task -> writeWith(task, mapUpdateTaskAdapter, writer);
-            case WorldRegionUpdateTask task -> writeWith(task, worldRegionRenderTaskAdapter, writer);
-            default -> writeUnknown(writer);
-        }
+        Objects.requireNonNull(value);
+        if (value instanceof MapPurgeTask task) writeWith(task, mapPurgeTaskAdapter, writer);
+        else if (value instanceof MapSaveTask task) writeWith(task, mapSaveTaskAdapter, writer);
+        else if (value instanceof MapUpdateTask task) writeWith(task, mapUpdateTaskAdapter, writer);
+        else if (value instanceof WorldRegionUpdateTask task) writeWith(task, worldRegionRenderTaskAdapter, writer);
+        else writeUnknown(writer);
     }
 
     private void writeUnknown(NBTWriter writer) throws IOException {

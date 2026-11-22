@@ -127,10 +127,10 @@ public class TextureVariable {
 
             JsonToken token = in.peek();
             switch (token) {
-                case JsonToken.STRING -> {
+                case STRING -> {
                     result = fromString(in.nextString());
                 }
-                case JsonToken.BEGIN_OBJECT -> {
+                case BEGIN_OBJECT -> {
                     in.beginObject();
                     while (in.peek() != JsonToken.END_OBJECT) {
                         String key = in.nextName();

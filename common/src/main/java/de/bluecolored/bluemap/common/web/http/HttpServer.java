@@ -30,7 +30,10 @@ import lombok.Setter;
 import java.io.IOException;
 import java.nio.channels.SocketChannel;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class HttpServer extends Server {
 
@@ -44,8 +47,29 @@ public class HttpServer extends Server {
         this.executor = executor;
     }
 
-    public HttpServer(String name, HttpRequestHandler requestHandler) throws IOException {
-        this(name, requestHandler, Executors.newVirtualThreadPerTaskExecutor());
+    public HttpServer(String name, HttpRequestHandler requestHandler, int maxConnectionThreads) throws IOException {
+        this(name, requestHandler, createConnectionExecutor(name, maxConnectionThreads));
+    }
+
+    /**
+     * Creates threads on demand up to {@code maxThreads}, queues connections beyond that,
+     * and releases threads that stay idle for a minute.
+     */
+    private static ExecutorService createConnectionExecutor(String name, int maxThreads) {
+        int threads = Math.max(maxThreads, 1);
+        AtomicInteger threadCounter = new AtomicInteger();
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                threads, threads,
+                1, TimeUnit.MINUTES,
+                new LinkedBlockingQueue<>(),
+                runnable -> {
+                    Thread thread = new Thread(runnable, name + "-Connection-" + threadCounter.getAndIncrement());
+                    thread.setDaemon(true);
+                    return thread;
+                }
+        );
+        executor.allowCoreThreadTimeOut(true);
+        return executor;
     }
 
     @Override

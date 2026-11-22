@@ -64,7 +64,7 @@ public class MCAChunkLoader implements ChunkLoader<Chunk> {
             new ChunkVersionLoader<>(Chunk_1_13.Data.class, Chunk_1_13::new, 0)
     );
 
-    private ChunkVersionLoader<?> lastUsedLoader = CHUNK_VERSION_LOADERS.getFirst();
+    private ChunkVersionLoader<?> lastUsedLoader = CHUNK_VERSION_LOADERS.get(0);
 
     @Override
     public MCAChunk load(byte[] data, int offset, int length, Compression compression) throws IOException {

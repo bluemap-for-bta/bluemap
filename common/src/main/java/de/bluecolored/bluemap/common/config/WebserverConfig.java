@@ -46,6 +46,8 @@ public class WebserverConfig {
 
     private boolean sseEnabled = true;
 
+    private int maxConnectionThreads = 256;
+
     private LogConfig log = new LogConfig();
 
     private Map<String, String> additionalHeaders = Map.of();

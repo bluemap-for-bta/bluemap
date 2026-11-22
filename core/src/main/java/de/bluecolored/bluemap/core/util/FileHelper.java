@@ -25,6 +25,7 @@
 package de.bluecolored.bluemap.core.util;
 
 import org.jetbrains.annotations.Nullable;
+import de.bluecolored.bluemap.core.util.math.MathUtil;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -147,7 +148,7 @@ public class FileHelper {
                 if (now >= endTime) return false;
 
                 // check manually at set interval, in case file-watchers don't work
-                long waitTime = Math.clamp(endTime - now, 1, checkIntervalMillis);
+                long waitTime = MathUtil.clamp(endTime - now, 1, checkIntervalMillis);
 
                 if (watchService == null) {
                     //noinspection BusyWait

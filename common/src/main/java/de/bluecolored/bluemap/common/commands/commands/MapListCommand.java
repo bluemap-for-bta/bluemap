@@ -84,12 +84,11 @@ public class MapListCommand {
         RenderTask task = plugin.getRenderManager().getCurrentRenderTask();
         if (task instanceof MapRenderTask mapTask && mapTask.getMap().equals(map)) {
             icon = ICON_IN_PROGRESS;
-            String format = switch (task) {
-                case MapUpdateTask ignored -> "is currently being updated: %";
-                case WorldRegionUpdateTask ignored -> "is currently being updated: %";
-                case MapPurgeTask ignored -> "is currently being purged: %";
-                default -> "has a running task: %";
-            };
+            String format;
+            if (task instanceof MapUpdateTask) format = "is currently being updated: %";
+            else if (task instanceof WorldRegionUpdateTask) format = "is currently being updated: %";
+            else if (task instanceof MapPurgeTask) format = "is currently being purged: %";
+            else format = "has a running task: %";
             details.addFirst(format(format,
                     text(String.format("%.3f%%", task.estimateProgress() * 100)).color(HIGHLIGHT_COLOR)
             ).hoverEvent(HoverEvent.showText(text(task.getDescription()))));

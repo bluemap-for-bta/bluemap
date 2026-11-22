@@ -35,13 +35,17 @@ public class ColorMap {
     private final int[] colorMap;
 
     public ColorMap(BufferedImage map) {
-        int[] colorMap = new int[65536];
-        map.getRGB(0, 0, 256, 256, colorMap, 0, 256);
-        this(colorMap);
+        this(readColorMap(map));
     }
 
     public ColorMap(int[] colorMap) {
         this.colorMap = colorMap;
+    }
+
+    private static int[] readColorMap(BufferedImage map) {
+        int[] colorMap = new int[65536];
+        map.getRGB(0, 0, 256, 256, colorMap, 0, 256);
+        return colorMap;
     }
 
     public Color getColor(Biome biome, Color defaultColor, Color target) {

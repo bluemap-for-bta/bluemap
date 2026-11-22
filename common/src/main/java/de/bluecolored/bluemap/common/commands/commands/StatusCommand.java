@@ -147,20 +147,20 @@ public class StatusCommand {
         private @Nullable Component activeTask() {
             if (currentTask == null) return null;
 
-            Component infoLine = ( switch (currentTask) {
-                case MapUpdateTask t -> format("⛏ map % is currently being updated",
-                        formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
-                ).color(INFO_COLOR);
-                case WorldRegionUpdateTask t -> format("⛏ map % is currently being updated",
-                        formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
-                ).color(INFO_COLOR);
-                case MapPurgeTask t -> format("⛏ map % is currently being purged",
-                        formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
-                ).color(INFO_COLOR);
-                default -> format("⛏ currently running: %",
-                        text(currentTask.getDescription()).color(HIGHLIGHT_COLOR)
-                ).color(INFO_COLOR);
-            } ).hoverEvent( HoverEvent.showText(text(currentTask.getDescription())) );
+            Component infoLine;
+            if (currentTask instanceof MapUpdateTask t) infoLine = format("⛏ map % is currently being updated",
+                    formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
+            ).color(INFO_COLOR);
+            else if (currentTask instanceof WorldRegionUpdateTask t) infoLine = format("⛏ map % is currently being updated",
+                    formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
+            ).color(INFO_COLOR);
+            else if (currentTask instanceof MapPurgeTask t) infoLine = format("⛏ map % is currently being purged",
+                    formatMap(t.getMap()).color(HIGHLIGHT_COLOR)
+            ).color(INFO_COLOR);
+            else infoLine = format("⛏ currently running: %",
+                    text(currentTask.getDescription()).color(HIGHLIGHT_COLOR)
+            ).color(INFO_COLOR);
+            infoLine = infoLine.hoverEvent( HoverEvent.showText(text(currentTask.getDescription())) );
 
             return lines(
                     empty(),
