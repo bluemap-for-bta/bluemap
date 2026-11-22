@@ -14,7 +14,8 @@ Everything below was verified against BTA 8.0.1's code (`net.minecraft.core.worl
 
 ## Chunk (Level.Version = 3)
 - `Level`: `xPos`, `zPos`, `TerrainPopulated` (byte), `HeightMap` short[256], `TemperatureMap`/`HumidityMap` double[256], `Registries.Biomes` (biome key → chunk-local ID), `TileEntities`, `Entities`, `TicksList`, and `Sections`.
-- `Sections[]`: `yPos` (section index, 16 blocks tall), plus optional `Blocks` short[4096] (unsigned block ID), `Data` byte[4096] (metadata), `SkyLight`/`BlockLight` byte[2048] (nibbles; even index in the low 4 bits), and `BiomeMap` byte[512]. Missing arrays mean all zero. BTA's own reader substitutes defaults.
+- `Sections[]`: `yPos` (section index, 16 blocks tall), plus optional `Blocks` short[4096] (unsigned block ID), `Data` byte[4096] (metadata), `SkyLight`/`BlockLight` byte[2048] (nibbles; even index in the low 4 bits), and `BiomeMap` byte[512]. Missing arrays mean all zero. This includes light: BTA's `ChunkSection` returns 0 for both light layers when it has no light data. So a nether chunk without lava has no light arrays at all, and an underground overworld section has no `SkyLight`. BTA saves all 16 sections, even empty ones.
+- `TerrainPopulated` = 0 chunks have complete terrain but no decoration yet. They can sit inside explored areas, so the loader renders them.
 - Block/data/light index inside a section: `y*256 + z*16 + x`. Biome index: `(y>>3)*256 + z*16 + x` (one biome per column for each 8-block half of the section), decoded through the chunk's `Registries.Biomes`.
 
 ## Block identity

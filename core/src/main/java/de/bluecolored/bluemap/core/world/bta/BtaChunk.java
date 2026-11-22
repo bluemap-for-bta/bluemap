@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A chunk in BTA's format (chunk version 3): 16x16 columns split into 16-block-tall sections, each storing
  * 16-bit block ids, one metadata byte per block and sky/block light nibbles, all indexed {@code y*256 + z*16 + x}.
- * Arrays BTA left out because they were empty are treated as all zero.
+ * BTA leaves out arrays that are all zero (light included), so a missing array means zero, as in BTA's own reader.
  */
 public class BtaChunk implements Chunk {
 
@@ -41,21 +41,19 @@ public class BtaChunk implements Chunk {
 
     private final BtaRegistry registry;
     private final BtaDimensionType dimensionType;
-    private final boolean populated;
-    private final boolean hasLight;
+    private final boolean hasBlocks;
     private final @Nullable Section[] sections; // index = section y - minSectionY
     private final int minSectionY;
 
     BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
         this.registry = registry;
         this.dimensionType = dimensionType;
-        this.populated = level.getBoolean("TerrainPopulated", false);
 
         this.minSectionY = dimensionType.getMinY() >> 4;
         int maxSectionY = (dimensionType.getMinY() + dimensionType.getHeight() - 1) >> 4;
         this.sections = new Section[maxSectionY - minSectionY + 1];
 
-        boolean anyLight = false;
+        boolean anyBlocks = false;
         for (BtaCompound sectionTag : level.getCompoundList("Sections")) {
             int index = sectionTag.getInt("yPos", Integer.MIN_VALUE) - minSectionY;
             if (index < 0 || index >= sections.length) continue;
@@ -65,23 +63,29 @@ public class BtaChunk implements Chunk {
                     arrayOrNull(sectionTag.getByteArray("SkyLight"), SECTION_SIZE / 2),
                     arrayOrNull(sectionTag.getByteArray("BlockLight"), SECTION_SIZE / 2)
             );
-            anyLight |= section.skyLight != null || section.blockLight != null;
+            anyBlocks |= section.blocks != null;
             sections[index] = section;
         }
-        this.hasLight = anyLight;
+        this.hasBlocks = anyBlocks;
     }
 
     /**
-     * BTA marks chunks whose decoration (trees, ores, ...) has run as populated, like vanilla's "full" status.
+     * Every saved chunk with blocks counts as generated, even if BTA hasn't populated (decorated) it yet:
+     * its terrain is complete, and BTA can leave unpopulated chunks inside explored areas, so skipping them
+     * would leave holes in the map.
      */
     @Override
     public boolean isGenerated() {
-        return populated;
+        return hasBlocks;
     }
 
+    /**
+     * Always true: a missing light array is BTA's encoding of "all zero" (e.g. no sky light anywhere in the nether),
+     * not missing data.
+     */
     @Override
     public boolean hasLightData() {
-        return hasLight;
+        return true;
     }
 
     @Override
@@ -96,11 +100,11 @@ public class BtaChunk implements Chunk {
 
     @Override
     public LightData getLightData(int x, int y, int z, LightData target) {
-        int defaultSkyLight = dimensionType.hasSkylight() ? 15 : 0;
         Section section = getSection(y);
-        if (section == null) return target.set(defaultSkyLight, 0);
+        // outside the saved sections (BTA normally saves all of them) only open sky is plausible
+        if (section == null) return target.set(dimensionType.hasSkylight() ? 15 : 0, 0);
         int index = index(x, y, z);
-        int skyLight = section.skyLight == null ? defaultSkyLight : nibble(section.skyLight, index);
+        int skyLight = section.skyLight == null ? 0 : nibble(section.skyLight, index);
         int blockLight = section.blockLight == null ? 0 : nibble(section.blockLight, index);
         return target.set(skyLight, blockLight);
     }
