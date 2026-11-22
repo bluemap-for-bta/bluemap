@@ -33,11 +33,9 @@ import lombok.RequiredArgsConstructor;
 public interface StorageType extends Keyed {
 
     StorageType FILE = new Impl(Key.bluemap("file"), FileConfig.class);
-    StorageType SQL = new Impl(Key.bluemap("sql"), SQLConfig.class);
 
     Registry<StorageType> REGISTRY = new Registry<>(
-            FILE,
-            SQL
+            FILE
     );
 
     Class<? extends StorageConfig> getConfigType();

@@ -10,9 +10,6 @@ dependencies {
     api ( libs.caffeine ) {
         exclude ( group = "org.jspecify", module = "jspecify" )
     }
-    api ( libs.commons.dbcp2 ) {
-        exclude ( group = "jakarta.transaction", module = "jakarta.transaction-api" )
-    }
     api ( libs.configurate.hocon ) {
         exclude ( group = "org.jspecify", module = "jspecify" )
     }

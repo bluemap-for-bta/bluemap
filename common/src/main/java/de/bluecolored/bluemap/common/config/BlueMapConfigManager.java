@@ -57,7 +57,6 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
     public static final String MAP_STORAGE_CONFIG_NAME = MAPS_CONFIG_FOLDER_NAME + "/map";
 
     public static final String FILE_STORAGE_CONFIG_NAME = STORAGES_CONFIG_FOLDER_NAME + "/file";
-    public static final String SQL_STORAGE_CONFIG_NAME = STORAGES_CONFIG_FOLDER_NAME + "/sql";
 
     private final ConfigManager configManager;
 
@@ -351,11 +350,6 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                         configManager.loadConfigTemplate(FILE_STORAGE_CONFIG_NAME)
                                 .setVariable("root", formatPath(defaultWebroot.resolve("maps")))
                                 .build(),
-                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
-                );
-                Files.writeString(
-                        configManager.resolveConfigFile(SQL_STORAGE_CONFIG_NAME),
-                        configManager.loadConfigTemplate(SQL_STORAGE_CONFIG_NAME).build(),
                         StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
                 );
             } catch (IOException | NullPointerException ex) {

@@ -32,7 +32,6 @@ import de.bluecolored.bluemap.common.config.BlueMapConfigManager;
 import de.bluecolored.bluemap.common.config.ConfigurationException;
 import de.bluecolored.bluemap.common.config.MapConfig;
 import de.bluecolored.bluemap.common.config.storage.FileConfig;
-import de.bluecolored.bluemap.common.config.storage.SQLConfig;
 import de.bluecolored.bluemap.common.config.storage.StorageConfig;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.common.rendermanager.StorageDeleteTask;
@@ -101,15 +100,6 @@ public class StoragesCommand {
         if (storageConfig instanceof FileConfig fileConfig) {
             lines.add(format("Compression: %",
                     text(fileConfig.getCompression().getKey().getFormatted()).color(HIGHLIGHT_COLOR)
-            ).color(BASE_COLOR));
-        }
-
-        if (storageConfig instanceof SQLConfig sqlConfig) {
-            lines.add(format("Dialect: %",
-                    text(sqlConfig.getDialect().getKey().getFormatted()).color(HIGHLIGHT_COLOR)
-            ).color(BASE_COLOR));
-            lines.add(format("Compression: %",
-                    text(sqlConfig.getCompression().getKey().getFormatted()).color(HIGHLIGHT_COLOR)
             ).color(BASE_COLOR));
         }
 
