@@ -1,3 +1,18 @@
+> [!IMPORTANT]
+> **This is a work-in-progress fork, not official BlueMap.**
+>
+> It adapts [BlueMap](https://github.com/BlueMap-Minecraft/BlueMap) 5.29 (MIT) for [Better than Adventure!](https://www.betterthanadventure.net/) 8.0.1 servers and singleplayer worlds, running on Java 17. It is not affiliated with or endorsed by the BlueMap or Better than Adventure projects. Please don't report issues from this fork to them.
+>
+> **Status:** early development. Not usable yet.
+>
+> **AI disclosure:** this fork is being developed with assistance from Claude, an AI model by Anthropic.
+>
+> Upstream features removed from this fork are listed in [docs/removed-features.md](docs/removed-features.md).
+>
+> *The original BlueMap README follows.*
+
+---
+
 [![title-banner](https://bluecolored.de/paste/BluemapBanner.png)](https://bluemap.bluecolored.de/)
 
 <div align="center">
