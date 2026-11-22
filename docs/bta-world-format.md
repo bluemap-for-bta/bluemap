@@ -1,0 +1,22 @@
+# BTA 8.0.1 world format (as read by `core/.../world/bta/`)
+
+Everything below was verified against BTA 8.0.1's code (`net.minecraft.core.world.chunk.*`, `com.mojang.nbt.tags.*`) and a real world. Re-check it when BTA updates.
+
+## Layout
+- `world/level.dat`: GZIP NBT with seed, spawn, time and game rules. It does **not** record which numeric ID is which block.
+- `world/dimensions/<id>/dimension.dat`: contains `WorldType` (e.g. `minecraft:overworld.extended`).
+- `world/dimensions/<id>/region/r.<x>.<z>.mcr`: McRegion container, the same layout as Anvil `.mca` (4 KiB location and timestamp tables; per chunk an int length, then a compression byte: 1 gzip, 2 zlib). Read with BlueMap's `MCARegion` through `RegionType.MCR`.
+- Dimension IDs: 0 overworld, 1 nether, 2 drift. Their names, heights and world types come from the registry export, not from the save.
+
+## NBT dialect (`BtaNbtReader`)
+- Tag IDs 0–10 are the same as vanilla. **11 = short[], 12 = double[], 13 = long[]**, and there is no int[].
+- For 11/12/13 the int length prefix is big-endian but the **elements are little-endian** (BTA writes them through a little-endian `ByteBuffer`).
+
+## Chunk (Level.Version = 3)
+- `Level`: `xPos`, `zPos`, `TerrainPopulated` (byte), `HeightMap` short[256], `TemperatureMap`/`HumidityMap` double[256], `Registries.Biomes` (biome key → chunk-local ID), `TileEntities`, `Entities`, `TicksList`, and `Sections`.
+- `Sections[]`: `yPos` (section index, 16 blocks tall), plus optional `Blocks` short[4096] (unsigned block ID), `Data` byte[4096] (metadata), `SkyLight`/`BlockLight` byte[2048] (nibbles; even index in the low 4 bits), and `BiomeMap` byte[512]. Missing arrays mean all zero. BTA's own reader substitutes defaults.
+- Block/data/light index inside a section: `y*256 + z*16 + x`. Biome index: `(y>>3)*256 + z*16 + x` (one biome per column for each 8-block half of the section), decoded through the chunk's `Registries.Biomes`.
+
+## Block identity
+- Numeric IDs are assigned in code (mods may assign them per server). The `registry-export` module of the btabluemap mod writes them to `config/btabluemap/bta-registry.json` (format: `btabluemap/registry-export/FORMAT.md`).
+- Inside BlueMap a block is BTA's own NamespaceID plus metadata, e.g. `minecraft:block/wool` with `meta=5`. ID 0 is air, and IDs missing from the registry become `bluemap:missing`.
