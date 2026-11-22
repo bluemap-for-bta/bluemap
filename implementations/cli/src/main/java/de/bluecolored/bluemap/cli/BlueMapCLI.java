@@ -28,12 +28,10 @@ import de.bluecolored.bluemap.api.gson.MarkerGson;
 import de.bluecolored.bluemap.common.BlueMapConfiguration;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.MissingResourcesException;
-import de.bluecolored.bluemap.common.addons.AddonLoader;
 import de.bluecolored.bluemap.common.api.BlueMapAPIImpl;
 import de.bluecolored.bluemap.common.commands.TextFormat;
 import de.bluecolored.bluemap.common.config.*;
 import de.bluecolored.bluemap.common.live.LiveMarkersDataSupplier;
-import de.bluecolored.bluemap.common.metrics.Metrics;
 import de.bluecolored.bluemap.common.plugin.MapUpdateService;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
@@ -220,12 +218,6 @@ public class BlueMapCLI {
         }, "BlueMap-CLI-ShutdownHook");
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
-        //metrics report
-        if (blueMap.getConfig().getCoreConfig().isMetrics()) Metrics.sendReportAsync(
-                "cli",
-                blueMap.getOrLoadMinecraftVersion().getId()
-        );
-
         // wait until done, then shutdown if not watching
         new Thread(() -> {
             try {
@@ -381,10 +373,8 @@ public class BlueMapCLI {
                 cli.minecraftVersion = cmd.getOptionValue("v");
             }
 
-            // load addons
             Path packsFolder = cli.configFolder.resolve("packs");
             Files.createDirectories(packsFolder);
-            AddonLoader.INSTANCE.tryLoadAddons(packsFolder);
 
             // load configs
             BlueMapConfigManager configs = BlueMapConfigManager.builder()

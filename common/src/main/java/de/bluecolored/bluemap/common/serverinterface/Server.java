@@ -28,7 +28,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import de.bluecolored.bluemap.common.debug.DebugDump;
 import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.Key;
-import de.bluecolored.bluemap.core.util.Tristate;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.World;
 import de.bluecolored.bluemap.core.world.mca.MCAWorld;
@@ -61,14 +60,6 @@ public interface Server {
      */
     @DebugDump
     Optional<Path> getModsFolder();
-
-    /**
-     * Gives the possibility to override the metrics-setting in the config
-     */
-    @DebugDump
-    default Tristate isMetricsEnabled() {
-        return Tristate.UNDEFINED;
-    }
 
     /**
      * Returns the correct {@link ServerWorld} for a {@link World} if there is any.

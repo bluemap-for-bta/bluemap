@@ -29,14 +29,12 @@ import de.bluecolored.bluemap.common.BlueMapConfiguration;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.InterruptableReentrantLock;
 import de.bluecolored.bluemap.common.MissingResourcesException;
-import de.bluecolored.bluemap.common.addons.AddonLoader;
 import de.bluecolored.bluemap.common.api.BlueMapAPIImpl;
 import de.bluecolored.bluemap.common.config.*;
 import de.bluecolored.bluemap.common.debug.StateDumper;
 import de.bluecolored.bluemap.common.live.LiveMarkersDataSupplier;
 import de.bluecolored.bluemap.common.live.LivePlayersDataSupplier;
 import de.bluecolored.bluemap.common.live.PluginLivePlayerInfoTransformer;
-import de.bluecolored.bluemap.common.metrics.Metrics;
 import de.bluecolored.bluemap.common.plugin.skins.PlayerSkinUpdater;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
@@ -54,12 +52,10 @@ import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
 import de.bluecolored.bluemap.core.map.hires.ArrayTileModel;
-import de.bluecolored.bluemap.core.resources.MinecraftVersion;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.storage.Storage;
 import de.bluecolored.bluemap.core.util.FileHelper;
 import de.bluecolored.bluemap.core.util.Key;
-import de.bluecolored.bluemap.core.util.Tristate;
 import de.bluecolored.bluemap.core.util.nbt.LenientListAdapter;
 import de.bluecolored.bluemap.core.util.nbt.RegistryAdapter;
 import de.bluecolored.bluemap.core.util.stream.FilepartTransaction;
@@ -139,10 +135,8 @@ public class Plugin implements ServerEventListener {
                 if (loaded) return;
                 unload(); //ensure nothing is left running (from a failed load or something)
 
-                //load addons
                 Path packsFolder = serverInterface.getConfigFolder().resolve("packs");
                 Files.createDirectories(packsFolder);
-                AddonLoader.INSTANCE.tryLoadAddons(packsFolder);
 
                 //load configs
                 BlueMapConfigManager configManager = BlueMapConfigManager.builder()
@@ -151,7 +145,6 @@ public class Plugin implements ServerEventListener {
                         .packsFolder(packsFolder)
                         .modsFolder(serverInterface.getModsFolder().orElse(null))
                         .defaultBlockStates(serverInterface.getDefaultBlockstates())
-                        .useMetricsConfig(serverInterface.isMetricsEnabled() == Tristate.UNDEFINED)
                         .autoConfigWorlds(serverInterface.getLoadedServerWorlds())
                         .build();
                 CoreConfig coreConfig = configManager.getCoreConfig();
@@ -394,17 +387,6 @@ public class Plugin implements ServerEventListener {
                         Files.delete(tasksFile);
                     }
                 }
-
-                //metrics
-                MinecraftVersion minecraftVersion = blueMap.getOrLoadMinecraftVersion();
-                TimerTask metricsTask = new TimerTask() {
-                    @Override
-                    public void run() {
-                        if (serverInterface.isMetricsEnabled().getOr(coreConfig::isMetrics))
-                            Metrics.sendReport(implementationType, minecraftVersion.getId());
-                    }
-                };
-                timer.scheduleAtFixedRate(metricsTask, TimeUnit.MINUTES.toMillis(1), TimeUnit.MINUTES.toMillis(30));
 
                 //watch map-changes
                 this.mapUpdateServices = new HashMap<>();

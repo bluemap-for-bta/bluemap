@@ -45,8 +45,6 @@ public class CoreConfig {
     private int fullUpdateInterval = 1440;
     private int regionFileCheckInterval = 5;
 
-    private boolean metrics = true;
-
     private Path data = Path.of("bluemap");
     private boolean scanForModResources = true;
 
