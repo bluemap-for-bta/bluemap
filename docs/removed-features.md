@@ -82,3 +82,17 @@ General notes for restoring anything:
 - Removed config: the `acceptDownload` field in `CoreConfig` and the EULA/`accept-download` block in `core.conf`. Removed CLI option: `-v/--mc-version`. Removed handlers: the `MissingResourcesException` catch blocks in `Plugin.load()` and `BlueMapCLI.main`.
 
 **Things to know:** with no pack in `packs/`, BlueMap now starts and renders everything with missing textures instead of refusing to start. A clear "BTA resource pack missing" warning should be added when the extractor exists (Phase 4).
+
+---
+
+## Entity rendering (disabled, code kept)
+
+**Changed in:** commit "Disable entity render pass".
+
+**What it does:** a second hires render pass that loads entities from 1.17+ `entities/` region files and draws them with JSON entity models (`entitystates`).
+
+**Why disabled:** BTA worlds have no `entities/` region files; BTA stores entities inside chunk NBT, the Beta way. The pass would find nothing.
+
+**State:** only the registration was removed. `RenderPassType.ENTITIES` still exists, but it is not in `RenderPassType.REGISTRY`, which `HiresModelManager` iterates. All entity code (`core/.../map/hires/entity/`, `core/.../world/mca/entity/`, the entity-state resources) is untouched.
+
+**To re-enable:** add `ENTITIES` back to `REGISTRY`. For BTA you also need the world loader to provide entities from chunk NBT through `World.iterateEntities`, plus entity models for the BTA entities you want drawn (paintings and flags are likely candidates).

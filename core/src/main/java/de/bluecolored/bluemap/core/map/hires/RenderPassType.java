@@ -38,9 +38,10 @@ public interface RenderPassType extends Keyed, RenderPassFactory {
     RenderPassType BLOCKS = new Impl(Key.bluemap("blocks"), BlockRenderPass::new);
     RenderPassType ENTITIES = new Impl(Key.bluemap("entities"), EntityRenderPass::new);
 
+    // ENTITIES is not registered: it reads modern (1.17+) entity region files, which BTA worlds don't have.
+    // The pass is kept so it can be re-enabled once a BTA entity source exists (see docs/removed-features.md).
     Registry<RenderPassType> REGISTRY = new Registry<>(
-            BLOCKS,
-            ENTITIES
+            BLOCKS
     );
 
     @RequiredArgsConstructor
