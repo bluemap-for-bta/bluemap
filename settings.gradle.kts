@@ -9,26 +9,18 @@ pluginManagement {
     repositories {
         gradlePluginPortal()
         mavenCentral()
-        maven ("https://maven.minecraftforge.net" )
-        maven ("https://maven.fabricmc.net/" )
-        maven ("https://maven.neoforged.net/releases" )
     }
 }
 
 rootProject.name = "bluemap"
 
 includeBuild("api")
+includeBuild("../bluenbt")
 
 include(":core")
 include(":common")
 
 implementation("cli")
-implementation("fabric")
-implementation("forge")
-implementation("neoforge")
-implementation("paper")
-implementation("spigot")
-implementation("sponge")
 
 fun implementation(name: String) {
     val project = ":$name"
