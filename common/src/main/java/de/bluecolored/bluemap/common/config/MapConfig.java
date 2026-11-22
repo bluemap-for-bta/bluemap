@@ -54,8 +54,10 @@ import java.util.Map;
 @Getter
 public class MapConfig implements MapSettings {
 
-    private WorldLoaderType loader = WorldLoaderType.ANVIL;
+    private WorldLoaderType loader = WorldLoaderType.BTA;
     @Nullable private Path world = null;
+    // Only used by the BTA loader; defaults to <world folder>/../config/btabluemap/bta-registry.json
+    @Nullable private Path btaRegistry = null;
     @Nullable private Key dimension = null;
     @Nullable private Key dimensionType = null;
 

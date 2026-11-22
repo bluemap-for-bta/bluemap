@@ -43,9 +43,15 @@ public interface RegionType extends Keyed {
 
     RegionType MCA = new Impl(Key.bluemap("mca"), MCARegion::new, MCARegion::getRegionFileName, MCARegion.FILE_PATTERN);
 
+    // McRegion files (used by BTA) share the .mca container layout, so MCARegion reads them as well.
+    RegionType MCR = new Impl(Key.bluemap("mcr"), MCARegion::new,
+            (regionX, regionZ) -> "r." + regionX + "." + regionZ + ".mcr",
+            Pattern.compile("^r\\.(-?\\d+)\\.(-?\\d+)\\.mcr$"));
+
     RegionType DEFAULT = MCA;
     Registry<RegionType> REGISTRY = new Registry<>(
-            MCA
+            MCA,
+            MCR
     );
 
     /**

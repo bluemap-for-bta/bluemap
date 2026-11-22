@@ -41,6 +41,10 @@ import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.World;
 import de.bluecolored.bluemap.core.world.WorldLoader;
+import de.bluecolored.bluemap.core.world.WorldLoaderType;
+import de.bluecolored.bluemap.core.world.bta.BtaPlaceholderPack;
+import de.bluecolored.bluemap.core.world.bta.BtaRegistry;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -217,9 +221,14 @@ public class BlueMapService implements Closeable {
 
             try {
                 Logger.global.logDebug("Loading world " + worldId + " ...");
-                List<Path> worldPacks = worldLoader.worldDataPacks(worldFolder, dimension);
-                DataPack dataPack = loadDataPack(worldPacks);
-                world = worldLoader.loadWorld(worldFolder, dimension, mapConfig.getDimensionType(), dataPack); // TODO: the dimension-type is not reflected in the world-id (-> separate world configs?)
+                if (worldLoader == WorldLoaderType.BTA) {
+                    // the BTA loader takes its registry file from the map config, which WorldLoader has no access to
+                    world = BtaWorld.load(worldFolder, dimension, mapConfig.getBtaRegistry());
+                } else {
+                    List<Path> worldPacks = worldLoader.worldDataPacks(worldFolder, dimension);
+                    DataPack dataPack = loadDataPack(worldPacks);
+                    world = worldLoader.loadWorld(worldFolder, dimension, mapConfig.getDimensionType(), dataPack); // TODO: the dimension-type is not reflected in the world-id (-> separate world configs?)
+                }
                 worlds.put(worldId, world);
             } catch (IOException ex) {
                 throw new ConfigurationException("Failed to load world " + worldId + "!", ex);
@@ -380,6 +389,9 @@ public class BlueMapService implements Closeable {
         Path defaultBlockstatesPack = updateDefaultBlockstatesPack();
         if (defaultBlockstatesPack != null) packRoots.add(defaultBlockstatesPack);
 
+        Path btaPlaceholderPack = updateBtaPlaceholderPack();
+        if (btaPlaceholderPack != null) packRoots.add(btaPlaceholderPack);
+
         packRoots.add(updateResourceExtensionsPack());
 
         return packRoots;
@@ -403,6 +415,39 @@ public class BlueMapService implements Closeable {
         }
 
         return resourceExtensionsFile;
+    }
+
+    /**
+     * Writes the BTA placeholder pack (blocks drawn in their map colours) for the registries of all BTA maps.
+     * Returns null if there are no BTA maps or none of their registry files could be loaded.
+     */
+    private synchronized @Nullable Path updateBtaPlaceholderPack() throws ConfigurationException {
+        Path placeholderPackFile = config.getCoreConfig().getData().resolve("btaPlaceholders.zip");
+
+        Map<Path, BtaRegistry> registries = new LinkedHashMap<>();
+        for (MapConfig mapConfig : config.getMapConfigs().values()) {
+            if (mapConfig.getLoader() != WorldLoaderType.BTA || mapConfig.getWorld() == null) continue;
+            Path registryFile = BtaRegistry.resolvePath(mapConfig.getWorld(), mapConfig.getBtaRegistry());
+            if (registries.containsKey(registryFile)) continue;
+            try {
+                registries.put(registryFile, BtaRegistry.load(registryFile));
+            } catch (IOException ex) {
+                // the map itself will fail to load with this error, no need to report it twice
+                Logger.global.logDebug("Skipping BTA registry for placeholder pack: " + ex);
+            }
+        }
+
+        try {
+            Files.deleteIfExists(placeholderPackFile);
+            if (registries.isEmpty()) return null;
+            BtaPlaceholderPack.write(placeholderPackFile, registries.values());
+            return placeholderPackFile;
+        } catch (IOException ex) {
+            throw new ConfigurationException(
+                    "Failed to create btaPlaceholders.zip!\n" +
+                            "Does BlueMap have sufficient write permissions?",
+                    ex);
+        }
     }
 
     private synchronized @Nullable Path updateDefaultBlockstatesPack() throws ConfigurationException {

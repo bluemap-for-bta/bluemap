@@ -1,0 +1,156 @@
+/*
+ * This file is part of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
+ * Copyright (c) contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.core.world.bta;
+
+import de.bluecolored.bluemap.core.world.BlockState;
+import de.bluecolored.bluemap.core.world.Chunk;
+import de.bluecolored.bluemap.core.world.LightData;
+import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A chunk in BTA's format (chunk version 3): 16x16 columns split into 16-block-tall sections, each storing
+ * 16-bit block ids, one metadata byte per block and sky/block light nibbles, all indexed {@code y*256 + z*16 + x}.
+ * Arrays BTA left out because they were empty are treated as all zero.
+ */
+public class BtaChunk implements Chunk {
+
+    private static final int SECTION_SIZE = 16 * 16 * 16;
+
+    private final BtaRegistry registry;
+    private final BtaDimensionType dimensionType;
+    private final boolean populated;
+    private final boolean hasLight;
+    private final @Nullable Section[] sections; // index = section y - minSectionY
+    private final int minSectionY;
+
+    BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
+        this.registry = registry;
+        this.dimensionType = dimensionType;
+        this.populated = level.getBoolean("TerrainPopulated", false);
+
+        this.minSectionY = dimensionType.getMinY() >> 4;
+        int maxSectionY = (dimensionType.getMinY() + dimensionType.getHeight() - 1) >> 4;
+        this.sections = new Section[maxSectionY - minSectionY + 1];
+
+        boolean anyLight = false;
+        for (BtaCompound sectionTag : level.getCompoundList("Sections")) {
+            int index = sectionTag.getInt("yPos", Integer.MIN_VALUE) - minSectionY;
+            if (index < 0 || index >= sections.length) continue;
+            Section section = new Section(
+                    arrayOrNull(sectionTag.getShortArray("Blocks")),
+                    arrayOrNull(sectionTag.getByteArray("Data"), SECTION_SIZE),
+                    arrayOrNull(sectionTag.getByteArray("SkyLight"), SECTION_SIZE / 2),
+                    arrayOrNull(sectionTag.getByteArray("BlockLight"), SECTION_SIZE / 2)
+            );
+            anyLight |= section.skyLight != null || section.blockLight != null;
+            sections[index] = section;
+        }
+        this.hasLight = anyLight;
+    }
+
+    /**
+     * BTA marks chunks whose decoration (trees, ores, ...) has run as populated, like vanilla's "full" status.
+     */
+    @Override
+    public boolean isGenerated() {
+        return populated;
+    }
+
+    @Override
+    public boolean hasLightData() {
+        return hasLight;
+    }
+
+    @Override
+    public BlockState getBlockState(int x, int y, int z) {
+        Section section = getSection(y);
+        if (section == null || section.blocks == null) return BlockState.AIR;
+        int index = index(x, y, z);
+        int id = section.blocks[index] & 0xFFFF;
+        int meta = section.data == null ? 0 : section.data[index] & 0xFF;
+        return registry.getBlockState(id, meta);
+    }
+
+    @Override
+    public LightData getLightData(int x, int y, int z, LightData target) {
+        int defaultSkyLight = dimensionType.hasSkylight() ? 15 : 0;
+        Section section = getSection(y);
+        if (section == null) return target.set(defaultSkyLight, 0);
+        int index = index(x, y, z);
+        int skyLight = section.skyLight == null ? defaultSkyLight : nibble(section.skyLight, index);
+        int blockLight = section.blockLight == null ? 0 : nibble(section.blockLight, index);
+        return target.set(skyLight, blockLight);
+    }
+
+    @Override
+    public int getMinY(int x, int z) {
+        return dimensionType.getMinY();
+    }
+
+    @Override
+    public int getMaxY(int x, int z) {
+        return dimensionType.getMinY() + dimensionType.getHeight() - 1;
+    }
+
+    private @Nullable Section getSection(int y) {
+        int index = (y >> 4) - minSectionY;
+        if (index < 0 || index >= sections.length) return null;
+        return sections[index];
+    }
+
+    private static int index(int x, int y, int z) {
+        return (y & 0xF) << 8 | (z & 0xF) << 4 | (x & 0xF);
+    }
+
+    /** Even indices are stored in the low four bits. */
+    private static int nibble(byte[] data, int index) {
+        int value = data[index >> 1];
+        return (index & 1) == 0 ? value & 0xF : (value >> 4) & 0xF;
+    }
+
+    private static short @Nullable [] arrayOrNull(short @Nullable [] array) {
+        return array != null && array.length == SECTION_SIZE ? array : null;
+    }
+
+    private static byte @Nullable [] arrayOrNull(byte @Nullable [] array, int expectedLength) {
+        return array != null && array.length == expectedLength ? array : null;
+    }
+
+    private static class Section {
+        private final short @Nullable [] blocks;
+        private final byte @Nullable [] data;
+        private final byte @Nullable [] skyLight;
+        private final byte @Nullable [] blockLight;
+
+        private Section(short @Nullable [] blocks, byte @Nullable [] data, byte @Nullable [] skyLight, byte @Nullable [] blockLight) {
+            this.blocks = blocks;
+            this.data = data;
+            this.skyLight = skyLight;
+            this.blockLight = blockLight;
+        }
+    }
+
+}

@@ -27,6 +27,7 @@ package de.bluecolored.bluemap.core.world;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.Keyed;
 import de.bluecolored.bluemap.core.util.Registry;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import de.bluecolored.bluemap.core.world.mca.MCAWorld;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -35,9 +36,11 @@ import lombok.experimental.Delegate;
 public interface WorldLoaderType extends Keyed, WorldLoader {
 
     WorldLoaderType ANVIL = new Impl(Key.bluemap("anvil"), MCAWorld::load);
+    WorldLoaderType BTA = new Impl(Key.bluemap("bta"), BtaWorld::load);
 
     Registry<WorldLoaderType> REGISTRY = new Registry<>(
-            ANVIL
+            ANVIL,
+            BTA
     );
 
     @RequiredArgsConstructor

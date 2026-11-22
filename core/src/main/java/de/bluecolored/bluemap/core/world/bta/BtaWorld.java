@@ -1,0 +1,152 @@
+/*
+ * This file is part of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
+ * Copyright (c) contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.core.world.bta;
+
+import com.flowpowered.math.vector.Vector2i;
+import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
+import de.bluecolored.bluemap.core.util.Grid;
+import de.bluecolored.bluemap.core.util.Key;
+import de.bluecolored.bluemap.core.util.WatchService;
+import de.bluecolored.bluemap.core.world.*;
+import de.bluecolored.bluemap.core.world.mca.ChunkGrid;
+import lombok.Getter;
+import lombok.ToString;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+
+/**
+ * One dimension of a BTA world. Dimensions live in {@code <world>/dimensions/<numeric id>/region} as McRegion
+ * ({@code .mcr}) files; the numeric id and height come from the {@link BtaRegistry}.
+ */
+@Getter
+@ToString
+public class BtaWorld implements World {
+
+    public static final Key DIMENSION_OVERWORLD = new Key(Key.MINECRAFT_NAMESPACE, "overworld");
+    public static final Key DIMENSION_NETHER = new Key(Key.MINECRAFT_NAMESPACE, "nether");
+    public static final Key DIMENSION_DRIFT = new Key(Key.MINECRAFT_NAMESPACE, "drift");
+
+    private final String id;
+    private final Path worldFolder;
+    private final Key dimension;
+    private final BtaRegistry registry;
+    private final BtaDimensionType dimensionType;
+    private final Path dimensionFolder;
+
+    @ToString.Exclude
+    private final ChunkGrid<Chunk> chunkGrid;
+
+    private BtaWorld(Path worldFolder, Key dimension, BtaRegistry registry, BtaRegistry.DimensionInfo dimensionInfo) {
+        this.id = World.id(worldFolder, dimension);
+        this.worldFolder = worldFolder;
+        this.dimension = dimension;
+        this.registry = registry;
+        this.dimensionType = new BtaDimensionType(dimensionInfo);
+        this.dimensionFolder = worldFolder.resolve("dimensions").resolve(Integer.toString(dimensionInfo.getId()));
+        this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType), dimensionFolder.resolve("region"));
+    }
+
+    @Override
+    public Grid getChunkGrid() {
+        return chunkGrid.getChunkGrid();
+    }
+
+    @Override
+    public Grid getRegionGrid() {
+        return chunkGrid.getRegionGrid();
+    }
+
+    @Override
+    public Chunk getChunkAtBlock(int x, int z) {
+        return getChunk(x >> 4, z >> 4);
+    }
+
+    @Override
+    public Chunk getChunk(int x, int z) {
+        return chunkGrid.getChunk(x, z);
+    }
+
+    @Override
+    public Region<Chunk> getRegion(int x, int z) {
+        return chunkGrid.getRegion(x, z);
+    }
+
+    @Override
+    public Collection<Vector2i> listRegions() {
+        return chunkGrid.listRegions();
+    }
+
+    @Override
+    public WatchService<Vector2i> createRegionWatchService() throws IOException {
+        return chunkGrid.createRegionWatchService();
+    }
+
+    @Override
+    public void preloadRegionChunks(int x, int z, Predicate<Vector2i> chunkFilter) {
+        chunkGrid.preloadRegionChunks(x, z, chunkFilter);
+    }
+
+    @Override
+    public void invalidateChunkCache() {
+        chunkGrid.invalidateChunkCache();
+    }
+
+    @Override
+    public void invalidateChunkCache(int x, int z) {
+        chunkGrid.invalidateChunkCache(x, z);
+    }
+
+    @Override
+    public void iterateEntities(int minX, int minZ, int maxX, int maxZ, Consumer<Entity> entityConsumer) {
+        // BTA entities live in chunk NBT; not loaded yet (the entity render pass is disabled).
+    }
+
+    /**
+     * {@link de.bluecolored.bluemap.core.world.WorldLoader} entry point: uses the registry file in its default
+     * location next to the world folder.
+     */
+    public static BtaWorld load(Path worldFolder, Key dimension, @Nullable Key dimensionType, DataPack dataPack) throws IOException {
+        return load(worldFolder, dimension, null);
+    }
+
+    public static BtaWorld load(Path worldFolder, Key dimension, @Nullable Path registryFile) throws IOException {
+        BtaRegistry registry = BtaRegistry.load(BtaRegistry.resolvePath(worldFolder, registryFile));
+        BtaRegistry.DimensionInfo dimensionInfo = registry.getDimension(dimension);
+        if (dimensionInfo == null) throw new IOException(
+                "Unknown BTA dimension '" + dimension.getFormatted() + "'. Dimensions in " + registry.getSource() + ": " +
+                registry.getDimensions().stream()
+                        .map(info -> info.getKey().getFormatted())
+                        .collect(Collectors.joining(", "))
+        );
+        return new BtaWorld(worldFolder, dimension, registry, dimensionInfo);
+    }
+
+}

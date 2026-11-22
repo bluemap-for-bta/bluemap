@@ -33,6 +33,7 @@ import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
 import de.bluecolored.bluemap.core.util.FileHelper;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
@@ -233,19 +234,19 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                     Files.writeString(
                             configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/overworld"),
                             createOverworldMapTemplate("Overworld", worldFolder,
-                                    DataPack.DIMENSION_OVERWORLD, DataPack.DIMENSION_TYPE_OVERWORLD, 0).build(),
+                                    BtaWorld.DIMENSION_OVERWORLD, BtaWorld.DIMENSION_OVERWORLD, 0).build(),
                             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
                     );
                     Files.writeString(
                             configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/nether"),
                             createNetherMapTemplate("Nether", worldFolder,
-                                    DataPack.DIMENSION_THE_NETHER, DataPack.DIMENSION_TYPE_THE_NETHER, 100).build(),
+                                    BtaWorld.DIMENSION_NETHER, BtaWorld.DIMENSION_NETHER, 100).build(),
                             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
                     );
                     Files.writeString(
-                            configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/end"),
-                            createEndMapTemplate("End", worldFolder,
-                                    DataPack.DIMENSION_THE_END, DataPack.DIMENSION_TYPE_THE_END, 200).build(),
+                            configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/drift"),
+                            createDriftMapTemplate("Drift", worldFolder,
+                                    BtaWorld.DIMENSION_DRIFT, BtaWorld.DIMENSION_DRIFT, 200).build(),
                             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
                     );
                 } else {
@@ -282,8 +283,9 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
 
                         ConfigTemplate template = switch (world.getDimension().getFormatted()) {
                             case "minecraft:overworld" -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1);
-                            case "minecraft:the_nether" -> createNetherMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 100);
+                            case "minecraft:the_nether", "minecraft:nether" -> createNetherMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 100);
                             case "minecraft:the_end" -> createEndMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
+                            case "minecraft:drift" -> createDriftMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
                             default -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 300);
                         };
 
@@ -409,6 +411,22 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 .setVariable("ambient-light", "0.6")
                 .setVariable("remove-caves-below-y", "-10000")
                 .setConditional("remove-nether-ceiling", true);
+    }
+
+    // BTA's sky-island dimension: open sky, no floor
+    private ConfigTemplate createDriftMapTemplate(String name, Path worldFolder, Key dimension, Key dimensionType, int sorting) throws IOException {
+        return configManager.loadConfigTemplate(MAP_STORAGE_CONFIG_NAME)
+                .setVariable("name", name)
+                .setVariable("sorting", "" + sorting)
+                .setVariable("world", formatPath(worldFolder))
+                .setVariable("dimension", dimension.getFormatted())
+                .setConditional("display-dimension-type", !dimension.equals(dimensionType))
+                .setVariable("dimension-type", dimensionType.getFormatted())
+                .setVariable("sky-color", "#7dabff")
+                .setVariable("void-color", "#7dabff")
+                .setVariable("ambient-light", "0.1")
+                .setVariable("remove-caves-below-y", "-10000")
+                .setConditional("remove-nether-ceiling", false);
     }
 
     private ConfigTemplate createEndMapTemplate(String name, Path worldFolder, Key dimension, Key dimensionType, int sorting) throws IOException {
