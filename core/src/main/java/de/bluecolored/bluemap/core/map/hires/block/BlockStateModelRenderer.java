@@ -82,6 +82,9 @@ public class BlockStateModelRenderer {
     private void renderModel(BlockNeighborhood block, BlockState blockState, TileModelView tileModel, Color blockColor) {
         int modelStart = tileModel.getStart();
 
+        // BlueMap for BTA: blocks whose look depends on their neighbours pick their model by those neighbours
+        blockState = resourcePack.getBtaNeighbourRules().resolve(block, blockState);
+
         var stateResource = resourcePack.getBlockState(blockState);
         if (stateResource == null) return;
 

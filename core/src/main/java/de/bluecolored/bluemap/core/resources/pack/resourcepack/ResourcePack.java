@@ -30,6 +30,7 @@ import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculator;
 import de.bluecolored.bluemap.core.resources.BlockColorsConfig;
 import de.bluecolored.bluemap.core.resources.BlockPropertiesConfig;
+import de.bluecolored.bluemap.core.resources.BtaNeighbourRules;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
 import de.bluecolored.bluemap.core.resources.pack.Pack;
@@ -85,6 +86,7 @@ public class ResourcePack extends Pack {
 
     private final BlockColorsConfig blockColorsConfig;
     private final BlockPropertiesConfig blockPropertiesConfig;
+    @Getter private final BtaNeighbourRules btaNeighbourRules; // BlueMap for BTA
 
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockState> blockStateCache;
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockProperties> blockPropertiesCache;
@@ -103,6 +105,7 @@ public class ResourcePack extends Pack {
 
         this.blockColorsConfig = new BlockColorsConfig();
         this.blockPropertiesConfig = new BlockPropertiesConfig();
+        this.btaNeighbourRules = new BtaNeighbourRules();
 
         this.blockStateCache = Caches.build(this::loadBlockState);
         this.blockPropertiesCache = Caches.build(this::loadBlockProperties);
@@ -288,6 +291,22 @@ public class ResourcePack extends Pack {
                                     .forEach(file -> {
                                         try {
                                             blockPropertiesConfig.load(file);
+                                        } catch (Exception ex) {
+                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
+                                        }
+                                    });
+                        }
+                    }, BlueMap.THREAD_POOL),
+
+                    // BlueMap for BTA: load neighbour rules (blocks whose look depends on their neighbours)
+                    CompletableFuture.runAsync(() -> {
+                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
+                            namespaces
+                                    .map(path -> path.resolve("btaNeighbours.json"))
+                                    .filter(Files::isRegularFile)
+                                    .forEach(file -> {
+                                        try {
+                                            btaNeighbourRules.load(file);
                                         } catch (Exception ex) {
                                             Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
                                         }

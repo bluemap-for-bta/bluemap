@@ -37,7 +37,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 @SuppressWarnings({"FieldMayBeFinal", "unused"})
@@ -46,8 +48,19 @@ import java.util.function.Consumer;
 @JsonAdapter(Variants.Adapter.class)
 public class Variants {
 
+    /** BlueMap for BTA: from this many variants on, single-property variants are looked up by value (see {@link #index}). */
+    private static final int INDEX_MIN_VARIANTS = 16;
+
     private VariantSet[] variants = new VariantSet[0];
     private @Nullable VariantSet defaultVariant;
+
+    /**
+     * BlueMap for BTA: if every variant's condition is one property with the same key (e.g. BTA's neighbour variants
+     * {@code n=...}, thousands for redstone wire), the variants by value, so a lookup doesn't test them one by one.
+     * The first variant of a value wins, as in the scan.
+     */
+    private transient @Nullable String indexKey;
+    private transient @Nullable Map<String, VariantSet> index;
 
     public VariantSet[] getVariants() {
         return variants;
@@ -67,10 +80,19 @@ public class Variants {
     }
 
     public void forEach(BlockState blockState, int x, int y, int z, Consumer<Variant> consumer) {
-        for (VariantSet variant : variants){
-            if (variant.getCondition().matches(blockState)){
+        if (index != null) {
+            String value = blockState.getProperties().get(indexKey);
+            VariantSet variant = value == null ? null : index.get(value);
+            if (variant != null) {
                 variant.forEach(x, y, z, consumer);
                 return;
+            }
+        } else {
+            for (VariantSet variant : variants){
+                if (variant.getCondition().matches(blockState)){
+                    variant.forEach(x, y, z, consumer);
+                    return;
+                }
             }
         }
 
@@ -84,6 +106,20 @@ public class Variants {
         if (variants.length != 0) {
             variants[0].forEach(x, y, z, consumer);
         }
+    }
+
+    private void buildIndex() {
+        if (variants.length < INDEX_MIN_VARIANTS) return;
+        String key = null;
+        Map<String, VariantSet> byValue = new HashMap<>();
+        for (VariantSet variant : variants) {
+            if (!(variant.getCondition() instanceof BlockStateCondition.Property property)) return;
+            if (key == null) key = property.getKey();
+            else if (!key.equals(property.getKey())) return;
+            byValue.putIfAbsent(property.getValue(), variant);
+        }
+        indexKey = key;
+        index = byValue;
     }
 
     static class Adapter extends AbstractTypeAdapterFactory<Variants> {
@@ -120,6 +156,7 @@ public class Variants {
             Variants result = new Variants();
             result.defaultVariant = defaultVariant;
             result.variants = variants.toArray(VariantSet[]::new);
+            result.buildIndex();
             return result;
         }
 

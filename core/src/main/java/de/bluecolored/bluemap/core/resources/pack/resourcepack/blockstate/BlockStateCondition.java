@@ -49,6 +49,14 @@ public interface BlockStateCondition {
             this.value = value.toLowerCase(Locale.ROOT);
         }
 
+        String getKey() {
+            return key;
+        }
+
+        String getValue() {
+            return value;
+        }
+
         @Override
         public boolean matches(BlockState state) {
             String value = state.getProperties().get(this.key);

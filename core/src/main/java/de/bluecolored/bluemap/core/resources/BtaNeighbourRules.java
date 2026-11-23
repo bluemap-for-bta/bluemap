@@ -1,0 +1,182 @@
+/*
+ * This file is part of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
+ * Copyright (c) contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.core.resources;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import de.bluecolored.bluemap.core.util.Key;
+import de.bluecolored.bluemap.core.world.BlockState;
+import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * BlueMap for BTA: blocks whose look depends on their neighbours ({@code btaNeighbours.json}, written by the client
+ * export). BTA keeps no connection state in the world, so the state used to pick the model is made up from the
+ * neighbours: for each position the rule names, the neighbour's group (0 for anything not listed, e.g. air), plus
+ * the block's own meta class, give the variant {@code n=<class>.<group>.<group>...}.
+ * <pre>
+ * "minecraft:block/fence_planks_oak": {
+ *   "positions": [[-1, 0, 0], [0, 0, -1], ...],
+ *   "metaClasses": [0, 0, 1, ...],           (optional, by meta; missing: class 0)
+ *   "groups": [{"minecraft:block/planks_oak": 1, "some:block": [0, 1, 1]}, ...]  (per position; an array is by meta)
+ * }
+ * </pre>
+ */
+public class BtaNeighbourRules {
+
+    private static final Gson GSON = new Gson();
+
+    private final Map<Key, Rule> rules = new ConcurrentHashMap<>();
+
+    public void load(Path file) throws IOException {
+        JsonObject root;
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
+            root = GSON.fromJson(reader, JsonObject.class);
+        }
+        if (root == null) return;
+        for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
+            // higher priority packs are loaded first
+            rules.computeIfAbsent(Key.parse(entry.getKey()), k -> Rule.parse(entry.getValue().getAsJsonObject()));
+        }
+    }
+
+    public boolean isEmpty() {
+        return rules.isEmpty();
+    }
+
+    public @Nullable Rule getRule(Key blockId) {
+        return rules.get(blockId);
+    }
+
+    /** The state to pick the block's model with: {@code state} itself unless a rule applies. */
+    public BlockState resolve(BlockNeighborhood block, BlockState state) {
+        if (rules.isEmpty()) return state;
+        Rule rule = rules.get(state.getId());
+        return rule == null ? state : rule.resolve((dx, dy, dz) -> block.getNeighborBlock(dx, dy, dz).getBlockState(), state);
+    }
+
+    /** The block states around a block, by offset. */
+    @FunctionalInterface
+    public interface Neighbours {
+        BlockState get(int dx, int dy, int dz);
+    }
+
+    static int meta(BlockState state) {
+        String meta = state.getProperties().get("meta");
+        if (meta == null) return 0;
+        try {
+            return Integer.parseInt(meta);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** A neighbour block's group: the same for every meta, or by meta (metas past the end: group 0). */
+    record Group(int all, int @Nullable [] byMeta) {
+        int get(int meta) {
+            if (byMeta == null) return all;
+            return meta >= 0 && meta < byMeta.length ? byMeta[meta] : 0;
+        }
+    }
+
+    public static final class Rule {
+
+        private final int[][] positions;
+        private final int @Nullable [] metaClasses;
+        private final Map<Key, Group>[] groups;
+        private final Map<String, BlockState> states = new ConcurrentHashMap<>();
+
+        Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups) {
+            this.positions = positions;
+            this.metaClasses = metaClasses;
+            this.groups = groups;
+        }
+
+        /** The variant code of the block with the neighbours it has ({@code <class>.<group>.<group>...}). */
+        public String code(Neighbours neighbours, BlockState state) {
+            int meta = meta(state);
+            int metaClass = metaClasses == null ? 0 : meta >= 0 && meta < metaClasses.length ? metaClasses[meta] : 0;
+            StringBuilder code = new StringBuilder(2 + positions.length * 2).append(metaClass);
+            for (int i = 0; i < positions.length; i++) {
+                int[] p = positions[i];
+                BlockState neighbour = neighbours.get(p[0], p[1], p[2]);
+                Group group = groups[i].get(neighbour.getId());
+                code.append('.').append(group == null ? 0 : group.get(meta(neighbour)));
+            }
+            return code.toString();
+        }
+
+        BlockState resolve(Neighbours neighbours, BlockState state) {
+            return states.computeIfAbsent(code(neighbours, state), code -> new BlockState(state.getId(), Map.of("n", code)));
+        }
+
+        @SuppressWarnings("unchecked")
+        static Rule parse(JsonObject json) {
+            JsonArray positionsJson = json.getAsJsonArray("positions");
+            int[][] positions = new int[positionsJson.size()][];
+            for (int i = 0; i < positions.length; i++) {
+                JsonArray p = positionsJson.get(i).getAsJsonArray();
+                positions[i] = new int[] {p.get(0).getAsInt(), p.get(1).getAsInt(), p.get(2).getAsInt()};
+            }
+
+            int[] metaClasses = json.has("metaClasses") ? ints(json.getAsJsonArray("metaClasses")) : null;
+
+            JsonArray groupsJson = json.getAsJsonArray("groups");
+            Map<Key, Group>[] groups = new Map[positions.length];
+            for (int i = 0; i < positions.length; i++) {
+                Map<Key, Group> map = new HashMap<>();
+                if (i < groupsJson.size()) {
+                    for (Map.Entry<String, JsonElement> e : groupsJson.get(i).getAsJsonObject().entrySet()) {
+                        JsonElement value = e.getValue();
+                        Group group = value.isJsonArray()
+                                ? new Group(0, ints(value.getAsJsonArray()))
+                                : new Group(value.getAsInt(), null);
+                        map.put(Key.parse(e.getKey()), group);
+                    }
+                }
+                groups[i] = map;
+            }
+            return new Rule(positions, metaClasses, groups);
+        }
+
+        private static int[] ints(JsonArray array) {
+            int[] out = new int[array.size()];
+            for (int i = 0; i < out.length; i++) out[i] = array.get(i).getAsInt();
+            return out;
+        }
+
+    }
+
+}
