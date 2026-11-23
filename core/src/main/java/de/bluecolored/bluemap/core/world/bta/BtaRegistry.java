@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The block and dimension tables of one BTA installation, read from the {@code bta-registry.json} that the
- * btabluemap registry-export mod writes (format version 1, see that module's FORMAT.md).
+ * BlueMap for BTA registry-export module writes (format version 1, see that module's FORMAT.md).
  * BTA saves don't record which numeric id belongs to which block, so chunks can only be decoded with this table.
  */
 public class BtaRegistry {
@@ -52,7 +52,7 @@ public class BtaRegistry {
     public static final int META_VALUES = 256;
 
     /** Where the server-side mod writes the file, relative to the server folder (the world folder's parent). */
-    private static final Path DEFAULT_LOCATION = Path.of("config", "btabluemap", "bta-registry.json");
+    private static final Path DEFAULT_LOCATION = Path.of("config", "bluemap-bta", "bta-registry.json");
 
     private static final Map<Path, CacheEntry> CACHE = new ConcurrentHashMap<>();
 
@@ -133,7 +133,7 @@ public class BtaRegistry {
         Path key = file.toAbsolutePath().normalize();
         if (!Files.isRegularFile(key)) throw new IOException(
                 "BTA registry file not found: " + key + "\n" +
-                "It is written by the btabluemap mod when the BTA server starts. " +
+                "It is written by the BlueMap for BTA mod when the BTA server starts. " +
                 "Start the server once with the mod installed, or set 'bta-registry' in the map config to its location."
         );
 

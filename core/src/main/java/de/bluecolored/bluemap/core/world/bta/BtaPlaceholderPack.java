@@ -45,7 +45,7 @@ import java.util.zip.ZipOutputStream;
  */
 public final class BtaPlaceholderPack {
 
-    private static final String NAMESPACE = "btabluemap";
+    private static final String NAMESPACE = "bluemap-bta";
     private static final int SOLID_FALLBACK_COLOR = 0xFF808080;
     private static final String EMPTY_MODEL = NAMESPACE + ":block/placeholder/empty";
 

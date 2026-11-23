@@ -19,5 +19,5 @@ Everything below was verified against BTA 8.0.1's code (`net.minecraft.core.worl
 - Block/data/light index inside a section: `y*256 + z*16 + x`. Biome index: `(y>>3)*256 + z*16 + x` (one biome per column for each 8-block half of the section), decoded through the chunk's `Registries.Biomes`.
 
 ## Block identity
-- Numeric IDs are assigned in code (mods may assign them per server). The `registry-export` module of the btabluemap mod writes them to `config/btabluemap/bta-registry.json` (format: `btabluemap/registry-export/FORMAT.md`).
+- Numeric IDs are assigned in code (mods may assign them per server). The `registry-export` module of the BlueMap for BTA mod (`workspace/bluemap-bta`) writes them to `config/bluemap-bta/bta-registry.json` (format: `bluemap-bta/registry-export/FORMAT.md`).
 - Inside BlueMap a block is BTA's own NamespaceID plus metadata, e.g. `minecraft:block/wool` with `meta=5`. ID 0 is air, and IDs missing from the registry become `bluemap:missing`.
