@@ -27,6 +27,7 @@ package de.bluecolored.bluemap.common.plugin;
 import com.flowpowered.math.vector.Vector2i;
 import com.github.benmanes.caffeine.cache.Cache;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
+import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
 import de.bluecolored.bluemap.common.rendermanager.WorldRegionUpdateTask;
 import de.bluecolored.bluemap.core.BlueMap;
@@ -54,6 +55,13 @@ import static de.bluecolored.bluemap.core.util.DurationUtil.isPositive;
 public class MapUpdateService extends Thread {
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(0);
+
+    /**
+     * BlueMap for BTA: live updates of regions at most this many regions away from an online player (3x3 regions
+     * around each player) run before everything else; others join the normal queue, so a burst of changes far away
+     * (e.g. snowfall when the season changes) doesn't hold back the changes next to players.
+     */
+    static final int PRIORITY_REGION_DISTANCE = 1;
 
     private final BmMap map;
     private final RenderManager renderManager;
@@ -167,14 +175,23 @@ public class MapUpdateService extends Thread {
             }
 
             scheduledUpdates.remove(regionPos);
-            // BlueMap for BTA: live updates run before a running full update instead of waiting for it to finish
-            renderManager.scheduleRenderTaskPriority(task);
+            // BlueMap for BTA: live updates near players run before a running full update instead of waiting for it
+            if (isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos)) renderManager.scheduleRenderTaskPriority(task);
+            else renderManager.scheduleRenderTask(task);
             lastUpdateTimes.put(regionPos, System.currentTimeMillis());
 
             verboseLog.accept("Scheduled update for region-file: " + regionPos + " (Map: " + map.getId() + ")");
         } catch (Exception ex) {
             Logger.global.logError("Exception trying to schedule update for region " + regionPos + " of map '" + map.getId() + "'.", ex);
         }
+    }
+
+    static boolean isNearPlayer(Collection<Vector2i> playerRegions, Vector2i regionPos) {
+        for (Vector2i player : playerRegions) {
+            if (Math.abs(player.getX() - regionPos.getX()) <= PRIORITY_REGION_DISTANCE &&
+                    Math.abs(player.getY() - regionPos.getY()) <= PRIORITY_REGION_DISTANCE) return true;
+        }
+        return false;
     }
 
     /**
