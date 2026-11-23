@@ -154,6 +154,18 @@ public class MapUpdateService extends Thread {
 
         try {
             WorldRegionUpdateTask task = new WorldRegionUpdateTask(map, regionPos);
+
+            // One render per region: scheduling a task for a region cancels that region's running task, and a
+            // region task only records its progress when it finishes. A region the player is in changes every few
+            // seconds, so a render that takes longer than the cooldown (e.g. a freshly explored region) would be
+            // restarted forever. Instead, wait until the queued or running task for this region is done; the next
+            // task then re-renders only the chunks that changed meanwhile.
+            if (renderManager.getScheduledRenderTasks().contains(task)) {
+                scheduledUpdates.put(regionPos, BlueMap.SCHEDULER.schedule(
+                        () -> scheduleRegionUpdate(regionPos), 1000, TimeUnit.MILLISECONDS));
+                return;
+            }
+
             scheduledUpdates.remove(regionPos);
             renderManager.scheduleRenderTask(task);
             lastUpdateTimes.put(regionPos, System.currentTimeMillis());
