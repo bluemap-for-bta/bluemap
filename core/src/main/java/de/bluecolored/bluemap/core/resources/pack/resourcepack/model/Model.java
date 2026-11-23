@@ -44,6 +44,8 @@ public class Model {
     private @Nullable ResourcePath<Model> parent;
     private Map<String, TextureVariable> textures = new HashMap<>();
     private Element @Nullable [] elements;
+    /** BlueMap for BTA: raw faces recorded from BTA's renderers, see {@link Quad}. Rendered after the elements. */
+    private Quad @Nullable [] quads;
     @Getter(AccessLevel.NONE) private Boolean ambientocclusion;
 
     private transient boolean culling = false;
@@ -88,6 +90,12 @@ public class Model {
                 if (element != null) element.optimize(texturePool);
             }
         }
+
+        if (this.quads != null) {
+            for (var quad : quads) {
+                if (quad != null) quad.optimize(texturePool);
+            }
+        }
     }
 
     public synchronized void applyParent(ResourcePool<Model> modelPool) {
@@ -113,6 +121,13 @@ public class Model {
                     this.elements[i] = parent.elements[i].copy();
                 }
             }
+            if (this.quads == null && parent.quads != null) {
+                this.quads = new Quad[parent.quads.length];
+                for (int i = 0; i < this.quads.length; i++){
+                    if (parent.quads[i] == null) continue;
+                    this.quads[i] = parent.quads[i].copy();
+                }
+            }
         }
     }
 
@@ -123,7 +138,10 @@ public class Model {
     }
 
     public synchronized void calculateProperties(ResourcePool<Texture> texturePool) {
-        if (elements == null) return;
+        if (elements == null) {
+            calculateQuadProperties(texturePool);
+            return;
+        }
         for (Element element : elements) {
             if (element != null && element.isFullCube()) {
                 occluding = true;
@@ -152,6 +170,33 @@ public class Model {
                 break;
             }
         }
+    }
+
+    /**
+     * BlueMap for BTA: a quad model occludes like a full cube if quads cover all six sides of the block, and culls
+     * neighbouring faces if those quads are also fully opaque.
+     */
+    private void calculateQuadProperties(ResourcePool<Texture> texturePool) {
+        if (quads == null) return;
+
+        boolean opaque = true;
+        for (Direction dir : Direction.values()) {
+            Quad side = null;
+            for (Quad quad : quads) {
+                if (quad != null && quad.coversFullSide(dir)) {
+                    side = quad;
+                    break;
+                }
+            }
+            if (side == null) return;
+
+            ResourcePath<Texture> texturePath = side.getTexture().getTexturePath(textures::get);
+            Texture texture = texturePath == null ? null : texturePath.getResource(texturePool::get);
+            if (texture == null || texture.getColorStraight().a < 1) opaque = false;
+        }
+
+        occluding = true;
+        culling = opaque;
     }
 
     public boolean isAmbientocclusion() {

@@ -37,6 +37,7 @@ import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Element;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Quad;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Face;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.TextureVariable;
@@ -119,6 +120,13 @@ public class ResourceModelRenderer implements BlockRenderer {
             }
         }
 
+        Quad[] quads = modelResource.getQuads();
+        if (quads != null) {
+            for (Quad quad : quads) {
+                if (quad != null && quad.isValid()) buildModelQuadResource(quad, blockModel.initialize());
+            }
+        }
+
         if (color.a > 0) {
             color.flatten().straight();
             color.a = blockColorOpacity;
@@ -178,6 +186,133 @@ public class ResourceModelRenderer implements BlockRenderer {
                 .copy(element.getRotation().getMatrix())
                 .scale(BLOCK_SCALE, BLOCK_SCALE, BLOCK_SCALE)
         );
+    }
+
+    /**
+     * BlueMap for BTA: renders one raw {@link Quad}, the same way {@link #createElementFace} renders a box face (light
+     * from the neighbour it faces, cave removal, cullface, tint, emission, AO and map colour), but with explicit
+     * corners and UVs.
+     */
+    private void buildModelQuadResource(Quad quad, TileModelView blockModel) {
+        Direction faceDir = quad.getFacing();
+        float[][] v = quad.getVertices();
+        VectorM3f[] c = corners;
+        for (int i = 0; i < 4; i++) {
+            c[i].x = v[i][0]; c[i].y = v[i][1]; c[i].z = v[i][2];
+        }
+
+        // light calculation
+        ExtendedBlock facedBlockNeighbor = getRotationRelativeBlock(faceDir);
+        LightData blockLightData = block.getLightData();
+        LightData facedLightData = facedBlockNeighbor.getLightData();
+
+        int sunLight = Math.max(blockLightData.getSkyLight(), facedLightData.getSkyLight());
+        int blockLight = Math.max(blockLightData.getBlockLight(), facedLightData.getBlockLight());
+
+        if (
+                block.isRemoveIfCave() &&
+                (renderSettings.isCaveDetectionUsesBlockLight() ? Math.max(blockLight, sunLight) : sunLight) == 0
+        ) return;
+
+        faceRotationVector.set(quad.getNx(), quad.getNy(), quad.getNz());
+        makeRotationRelative(faceRotationVector);
+
+        // face culling
+        if (renderSettings.isRenderTopOnly() && faceRotationVector.y < 0.01) return;
+        if (quad.getCullface() != null) {
+            ExtendedBlock b = getRotationRelativeBlock(quad.getCullface());
+            BlockProperties p = b.getProperties();
+            if (p.isCulling()) return;
+            if (p.getCullingIdentical() && b.getBlockState().equals(block.getBlockState())) return;
+        }
+
+        int modelStart = blockModel.getStart();
+        blockModel.initialize();
+        blockModel.add(2);
+
+        TileModel tileModel = blockModel.getTileModel();
+        int face1 = blockModel.getStart();
+        int face2 = face1 + 1;
+
+        tileModel.setPositions(face1,
+                c[0].x, c[0].y, c[0].z,
+                c[1].x, c[1].y, c[1].z,
+                c[2].x, c[2].y, c[2].z
+        );
+        tileModel.setPositions(face2,
+                c[0].x, c[0].y, c[0].z,
+                c[2].x, c[2].y, c[2].z,
+                c[3].x, c[3].y, c[3].z
+        );
+
+        ResourcePath<Texture> texturePath = quad.getTexture().getTexturePath(textureVariableProvider);
+        int textureId = textureGallery.get(texturePath);
+        tileModel.setMaterialIndex(face1, textureId);
+        tileModel.setMaterialIndex(face2, textureId);
+
+        tileModel.setUvs(face1,
+                v[0][3] / 16f, v[0][4] / 16f,
+                v[1][3] / 16f, v[1][4] / 16f,
+                v[2][3] / 16f, v[2][4] / 16f
+        );
+        tileModel.setUvs(face2,
+                v[0][3] / 16f, v[0][4] / 16f,
+                v[2][3] / 16f, v[2][4] / 16f,
+                v[3][3] / 16f, v[3][4] / 16f
+        );
+
+        if (quad.getTintindex() >= 0) {
+            if (tintColor.a < 0) {
+                blockColorCalculator.getBlockColor(block, tintColor);
+            }
+            tileModel.setColor(face1, tintColor.r, tintColor.g, tintColor.b);
+            tileModel.setColor(face2, tintColor.r, tintColor.g, tintColor.b);
+        } else {
+            tileModel.setColor(face1, 1f, 1f, 1f);
+            tileModel.setColor(face2, 1f, 1f, 1f);
+        }
+
+        int emissiveBlockLight = Math.max(blockLight, quad.getLight());
+        tileModel.setBlocklight(face1, emissiveBlockLight);
+        tileModel.setBlocklight(face2, emissiveBlockLight);
+        tileModel.setSunlight(face1, sunLight);
+        tileModel.setSunlight(face2, sunLight);
+
+        float ao0 = 1f, ao1 = 1f, ao2 = 1f, ao3 = 1f;
+        if (modelResource.isAmbientocclusion()){
+            ao0 = testAo(c[0], faceDir);
+            ao1 = testAo(c[1], faceDir);
+            ao2 = testAo(c[2], faceDir);
+            ao3 = testAo(c[3], faceDir);
+        }
+        tileModel.setAOs(face1, ao0, ao1, ao2);
+        tileModel.setAOs(face2, ao0, ao2, ao3);
+
+        // scale down to block units (positions are in model units, like elements)
+        blockModel.initialize(modelStart);
+        blockModel.scale(BLOCK_SCALE, BLOCK_SCALE, BLOCK_SCALE);
+
+        // top faces contribute to the map colour
+        if (faceRotationVector.y > 0.01 && texturePath != null) {
+            Texture texture = texturePath.getResource(textureProvider);
+            if (texture != null) {
+                mapColor.set(texture.getColorPremultiplied());
+                if (tintColor.a >= 0) {
+                    mapColor.multiply(tintColor);
+                }
+
+                float combinedLight = Math.max(sunLight / 15f, blockLight / 15f);
+                combinedLight = (1 - renderSettings.getAmbientLight()) * combinedLight + renderSettings.getAmbientLight();
+                mapColor.r *= combinedLight;
+                mapColor.g *= combinedLight;
+                mapColor.b *= combinedLight;
+
+                if (mapColor.a > blockColorOpacity)
+                    blockColorOpacity = mapColor.a;
+
+                blockColor.add(mapColor);
+            }
+        }
     }
 
     private final VectorM3f faceRotationVector = new VectorM3f(0, 0, 0);

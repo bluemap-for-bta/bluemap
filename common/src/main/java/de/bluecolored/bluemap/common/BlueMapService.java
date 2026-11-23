@@ -71,6 +71,9 @@ public class BlueMapService implements Closeable {
     private static final PackVersion RESOURCE_PACK_VERSION = new PackVersion(4, 0); // Minecraft 1.13, the earliest format upstream supported
     private static final PackVersion DATA_PACK_VERSION = new PackVersion(12, 0); // Minecraft 1.19.4, the earliest format upstream supported
 
+    /** BlueMap for BTA: file name of the client-exported resource pack, in the data folder on server and client. */
+    public static final String BTA_EXTRACTED_PACK = "bta-extracted.zip";
+
     private final BlueMapConfiguration config;
     private final WebFilesManager webFilesManager;
 
@@ -386,6 +389,11 @@ public class BlueMapService implements Closeable {
                 throw new ConfigurationException("Failed to access packs folder.", e);
             }
         }
+
+        // BlueMap for BTA: the pack exported by the client mod (real models and textures). It ranks above the
+        // generated placeholder pack, which stays as the fallback for anything the export doesn't cover.
+        Path btaExtractedPack = config.getCoreConfig().getData().resolve(BTA_EXTRACTED_PACK);
+        if (Files.isRegularFile(btaExtractedPack)) packRoots.add(btaExtractedPack);
 
         Path defaultBlockstatesPack = updateDefaultBlockstatesPack();
         if (defaultBlockstatesPack != null) packRoots.add(defaultBlockstatesPack);
