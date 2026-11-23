@@ -31,7 +31,6 @@ import de.bluecolored.bluemap.core.storage.GridStorage;
 import de.bluecolored.bluemap.core.storage.MapStorage;
 import de.bluecolored.bluemap.core.storage.compression.CompressedInputStream;
 import de.bluecolored.bluemap.core.storage.compression.Compression;
-import de.bluecolored.bluemap.core.util.stream.StreamUtil;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +38,7 @@ import lombok.Setter;
 
 import java.io.*;
 import java.util.NoSuchElementException;
+import java.util.zip.CRC32;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,7 +79,7 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
                 if (lod == 0) response.setHeader("Content-Type", "application/octet-stream");
                 else response.setHeader("Content-Type", "image/png");
 
-                return StreamUtil.closeOnError(in, data -> writeToResponse(data, response, request, requestGzipped));
+                return respond(in, response, request, requestGzipped);
             }
 
             // provide meta-data
@@ -93,7 +93,7 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
             if (in != null){
                 HttpResponse response = new HttpResponse(HttpStatusCode.OK);
                 response.setHeader("Content-Type", ContentTypeRegistry.fromFileName(path));
-                return StreamUtil.closeOnError(in, data -> writeToResponse(data, response, request, requestGzipped));
+                return respond(in, response, request, requestGzipped);
             }
 
         } catch (NumberFormatException | NoSuchElementException ignore){
@@ -103,6 +103,33 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
         }
 
         return new HttpResponse(HttpStatusCode.NOT_FOUND);
+    }
+
+    /**
+     * Answers with the item, or with 304 Not Modified if the browser already has this version. The storage doesn't
+     * record modification times, so the ETag is a checksum of the stored (compressed) bytes. This lets browsers
+     * revalidate cheaply with the default "Cache-Control: no-cache" (see webserver.conf).
+     */
+    private static HttpResponse respond(CompressedInputStream in, HttpResponse response, HttpRequest request, boolean requestGzipped) throws IOException {
+        Compression compression = in.getCompression();
+        byte[] bytes;
+        try (in) {
+            bytes = in.readAllBytes();
+        }
+
+        CRC32 crc = new CRC32();
+        crc.update(bytes);
+        String eTag = "W/\"" + Long.toHexString(crc.getValue()) + "-" + Integer.toHexString(bytes.length) + "\"";
+
+        HttpHeader etagHeader = request.getHeader("If-None-Match");
+        if (etagHeader != null && etagHeader.getValue().contains(eTag)) {
+            HttpResponse notModified = new HttpResponse(HttpStatusCode.NOT_MODIFIED);
+            notModified.setHeader("ETag", eTag);
+            return notModified;
+        }
+
+        response.setHeader("ETag", eTag);
+        return writeToResponse(new CompressedInputStream(new ByteArrayInputStream(bytes), compression), response, request, requestGzipped);
     }
 
     private static HttpResponse writeToResponse(CompressedInputStream data, HttpResponse response, HttpRequest request, boolean requestGzipped) throws IOException {
