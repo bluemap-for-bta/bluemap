@@ -21,3 +21,8 @@ Everything below was verified against BTA 8.0.1's code (`net.minecraft.core.worl
 ## Block identity
 - Numeric IDs are assigned in code (mods may assign them per server). The `registry-export` module of the BlueMap for BTA mod (`workspace/bluemap-bta`) writes them to `config/bluemap-bta/bta-registry.json` (format: `bluemap-bta/registry-export/FORMAT.md`).
 - Inside BlueMap a block is BTA's own NamespaceID plus metadata, e.g. `minecraft:block/wool` with `meta=5`. ID 0 is air, and IDs missing from the registry become `bluemap:missing`.
+
+## Saving behaviour (affects live updates)
+- BTA autosaves every `autosaveInterval` seconds (`server.properties`, 5 on the test server), writing up to `maxChunksSavedPerAutosave` chunks. It also rewrites chunks whose blocks didn't change: on an idle server, resaved chunks differed only in `TicksOnUnload` (the world time). Each save updates the chunk's timestamp in the region header and the region file's modification time.
+- So the region file of a loaded area changes every few seconds, and timestamps don't mean "content changed". The loader reports a content hash instead of the timestamp to the update logic (`BtaRenderFingerprint`, ignoring `TicksOnUnload`, `TicksList` and `Entities`), and the fork's `MapUpdateService` throttles instead of waiting for files to go quiet.
+

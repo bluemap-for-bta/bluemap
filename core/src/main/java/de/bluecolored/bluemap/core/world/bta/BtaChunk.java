@@ -44,6 +44,7 @@ public class BtaChunk implements Chunk {
     private final boolean hasBlocks;
     private final @Nullable Section[] sections; // index = section y - minSectionY
     private final int minSectionY;
+    private final int renderFingerprint;
 
     BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
         this.registry = registry;
@@ -67,6 +68,14 @@ public class BtaChunk implements Chunk {
             sections[index] = section;
         }
         this.hasBlocks = anyBlocks;
+        this.renderFingerprint = BtaRenderFingerprint.of(level);
+    }
+
+    /**
+     * See {@link BtaRenderFingerprint}.
+     */
+    public int getRenderFingerprint() {
+        return renderFingerprint;
     }
 
     /**

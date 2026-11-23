@@ -95,7 +95,7 @@ General notes for restoring anything:
 
 **State:** only the registration was removed. `RenderPassType.ENTITIES` still exists, but it is not in `RenderPassType.REGISTRY`, which `HiresModelManager` iterates. All entity code (`core/.../map/hires/entity/`, `core/.../world/mca/entity/`, the entity-state resources) is untouched.
 
-**To re-enable:** add `ENTITIES` back to `REGISTRY`. For BTA you also need the world loader to provide entities from chunk NBT through `World.iterateEntities`, plus entity models for the BTA entities you want drawn (paintings and flags are likely candidates).
+**To re-enable:** add `ENTITIES` back to `REGISTRY`. For BTA you also need the world loader to provide entities from chunk NBT through `World.iterateEntities`, plus entity models for the BTA entities you want drawn (paintings and flags are likely candidates). Also remove `"Entities"` from `BtaRenderFingerprint.IGNORED_KEYS` (`core/.../world/bta/`): live updates ignore entity changes while the pass is disabled, so without that change moved or new entities would not update the map.
 
 ---
 

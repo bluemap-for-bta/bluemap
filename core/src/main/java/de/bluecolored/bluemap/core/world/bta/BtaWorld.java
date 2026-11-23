@@ -25,7 +25,9 @@
 package de.bluecolored.bluemap.core.world.bta;
 
 import com.flowpowered.math.vector.Vector2i;
+import com.github.benmanes.caffeine.cache.Cache;
 import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
+import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.WatchService;
@@ -64,6 +66,11 @@ public class BtaWorld implements World {
     @ToString.Exclude
     private final ChunkGrid<Chunk> chunkGrid;
 
+    // render fingerprints of chunks by position, see BtaRenderFingerprintRegion
+    private final Cache<Long, Long> renderFingerprintCache = Caches.with()
+            .maximumSize(1 << 18)
+            .build();
+
     private BtaWorld(Path worldFolder, Key dimension, BtaRegistry registry, BtaRegistry.DimensionInfo dimensionInfo) {
         this.id = World.id(worldFolder, dimension);
         this.worldFolder = worldFolder;
@@ -96,7 +103,7 @@ public class BtaWorld implements World {
 
     @Override
     public Region<Chunk> getRegion(int x, int z) {
-        return chunkGrid.getRegion(x, z);
+        return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), renderFingerprintCache);
     }
 
     @Override
