@@ -40,6 +40,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 public class WebFilesManager {
@@ -103,17 +105,46 @@ public class WebFilesManager {
                 .forEach(this.settings.maps::add);
     }
 
+    /**
+     * The web app is (re-)extracted when it is missing or when the bundled one differs from the one extracted last
+     * (recorded in {@link #WEBAPP_HASH_FILE}), so upgrading the mod also upgrades the web app. Upstream only
+     * extracted it when index.html was missing. Files the bundled web app doesn't contain are left alone.
+     */
+    private static final String WEBAPP_HASH_FILE = ".webapp-hash";
+
     public boolean filesNeedUpdate() {
-        return !Files.exists(webRoot.resolve("index.html"));
+        if (!Files.exists(webRoot.resolve("index.html"))) return true;
+        try {
+            String installed = Files.readString(webRoot.resolve(WEBAPP_HASH_FILE)).trim();
+            return !installed.equals(bundledWebappHash());
+        } catch (IOException ex) {
+            return true;
+        }
     }
 
     public void updateFiles() throws IOException {
         URL zippedWebapp = getClass().getResource("/de/bluecolored/bluemap/webapp.zip");
         if (zippedWebapp == null) throw new IOException("Failed to open bundled webapp.");
 
+        Logger.global.logInfo("Updating web app files in " + webRoot + " ...");
+
         // extract zip to webroot
         Files.createDirectories(webRoot);
         FileHelper.extractZipFile(zippedWebapp, webRoot, StandardCopyOption.REPLACE_EXISTING);
+        Files.writeString(webRoot.resolve(WEBAPP_HASH_FILE), bundledWebappHash());
+    }
+
+    private String bundledWebappHash() throws IOException {
+        try (InputStream in = getClass().getResourceAsStream("/de/bluecolored/bluemap/webapp.zip")) {
+            if (in == null) throw new IOException("Failed to open bundled webapp.");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) digest.update(buffer, 0, read);
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IOException(ex);
+        }
     }
 
     @SuppressWarnings({"FieldMayBeFinal", "FieldCanBeLocal", "unused", "MismatchedQueryAndUpdateOfCollection"})
