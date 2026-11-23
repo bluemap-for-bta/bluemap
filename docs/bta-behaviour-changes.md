@@ -54,6 +54,7 @@ instead. A season change while the server was off is caught at the next start. `
 
 ## Resource pack check
 
-On load, `bta-extracted.zip` is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
+On load, the client-exported pack (the best fit of the `bluemap-bta-resources-<hash>.zip` files, see
+[bta-resource-pack.md](bta-resource-pack.md)) is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
 pack doesn't cover (drawn as flat colours) and mods installed on both sides with different versions are logged as
 warnings (`java` and `fabricloader` ignored, client-only mods not compared).

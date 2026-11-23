@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** BlueMap for BTA: the check that the client-exported pack fits the server. */
 public class BtaExtractedPackCheckTest {
 
-    private static BtaRegistry registry(Path dir, String mods, String... blockKeys) throws IOException {
+    static BtaRegistry registry(Path dir, String mods, String... blockKeys) throws IOException {
         StringBuilder blocks = new StringBuilder("{\"id\":0,\"key\":\"minecraft:block/air\",\"solid\":false,\"translucent\":false,\"lightBlock\":0,\"lightEmission\":0,\"mapColor\":{\"default\":\"#000000\"}}");
         for (int i = 0; i < blockKeys.length; i++) {
             blocks.append(",{\"id\":").append(i + 1).append(",\"key\":\"").append(blockKeys[i])
@@ -28,7 +28,11 @@ public class BtaExtractedPackCheckTest {
     }
 
     private static Path pack(Path dir, String info) throws IOException {
-        Path zip = dir.resolve("bta-extracted.zip");
+        return pack(dir, "bta-extracted.zip", info);
+    }
+
+    static Path pack(Path dir, String name, String info) throws IOException {
+        Path zip = dir.resolve(name);
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
             out.putNextEntry(new ZipEntry(BtaExtractedPackCheck.INFO_FILE));
             out.write(info.getBytes(StandardCharsets.UTF_8));

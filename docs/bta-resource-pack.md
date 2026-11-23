@@ -1,16 +1,20 @@
 # BTA resource pack additions
 
 BlueMap for BTA renders BTA blocks from a resource pack the client mod exports from the running game
-(`bta-extracted.zip`). This document describes what the fork adds to BlueMap's resource-pack format for it.
+(`bluemap-bta-resources-<hash>.zip`). This document describes what the fork adds to BlueMap's resource-pack format for it.
 Packs using these additions only work with this fork.
 
 ## Pack order
 
-The server (and later the singleplayer host) looks for `bta-extracted.zip` in BlueMap's data folder
-(`bluemap-bta/` on a BTA server). Pack priority, highest first:
+The server (and later the singleplayer host) looks for client-exported packs in BlueMap's data folder (`bluemap-bta/`
+on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the exporter version, mods, block textures
+and video settings it was made with (`bta-extracted.zip`, the earlier name, still counts). With several, it loads the
+one that fits the BTA maps best (fewest server blocks missing from it, then fewest mods on both sides with different
+versions; see `BtaExtractedPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
+unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first:
 
 1. Packs in the `packs` folder of the config (admin overrides)
-2. `bta-extracted.zip` (exported by the client mod)
+2. The chosen client-exported pack
 3. `defaultBlockstates.zip`, `btaPlaceholders.zip` (flat map colours; the fallback for anything the export misses)
 4. `resourceExtensions.zip` (BlueMap's own)
 

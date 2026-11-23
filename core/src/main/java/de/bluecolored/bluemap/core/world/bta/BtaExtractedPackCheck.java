@@ -38,7 +38,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * BlueMap for BTA: checks whether the client-exported pack ({@code bta-extracted.zip}) fits the server's blocks and
+ * BlueMap for BTA: checks whether a client-exported pack ({@code bluemap-bta-resources-<hash>.zip}) fits the server's blocks and
  * mods. Blocks the pack doesn't cover fall back to flat placeholder colours; a mod present on both sides with a
  * different version may draw its blocks differently than the pack shows.
  */
@@ -52,17 +52,36 @@ public final class BtaExtractedPackCheck {
 
     private BtaExtractedPackCheck() {}
 
+    /**
+     * How well a pack fits: human-readable warnings, and the counts packs are compared by (fewer is better;
+     * an unreadable pack is worst).
+     */
+    public record Result(List<String> warnings, boolean readable, int missingBlocks, int modMismatches) {
+
+        /** Orders packs from best to worst fit. */
+        public static final Comparator<Result> BEST_FIRST = Comparator
+                .comparing((Result r) -> !r.readable())
+                .thenComparingInt(Result::missingBlocks)
+                .thenComparingInt(Result::modMismatches);
+
+    }
+
     /** Returns human-readable warnings (empty if the pack fits all registries). */
     public static List<String> check(Path pack, Collection<BtaRegistry> registries) {
+        return evaluate(pack, registries).warnings();
+    }
+
+    public static Result evaluate(Path pack, Collection<BtaRegistry> registries) {
         JsonObject info;
         try (ZipFile zip = new ZipFile(pack.toFile())) {
             ZipEntry entry = zip.getEntry(INFO_FILE);
-            if (entry == null) return List.of(pack.getFileName() + " has no " + INFO_FILE + "; it can't be checked against this server.");
+            if (entry == null) return new Result(List.of(pack.getFileName() + " has no " + INFO_FILE +
+                    "; it can't be checked against this server."), false, 0, 0);
             try (Reader reader = new InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8)) {
                 info = JsonParser.parseReader(reader).getAsJsonObject();
             }
         } catch (IOException | RuntimeException ex) {
-            return List.of("Failed to read " + INFO_FILE + " from " + pack.getFileName() + ": " + ex);
+            return new Result(List.of("Failed to read " + INFO_FILE + " from " + pack.getFileName() + ": " + ex), false, 0, 0);
         }
 
         List<String> warnings = new ArrayList<>();
@@ -104,7 +123,7 @@ public final class BtaExtractedPackCheck {
             warnings.add(pack.getFileName() + " was exported with different mod versions than this server runs: " +
                     String.join(", ", diffs) + ". Blocks of these mods may look different on the map than in game.");
         }
-        return warnings;
+        return new Result(warnings, true, missing.size(), versionDiffs.size());
     }
 
     /** {@code "mods": [{"id": ..., "version": ...}]}, or the exporter's first format {@code ["id version", ...]}. */

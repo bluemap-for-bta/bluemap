@@ -43,7 +43,7 @@ import de.bluecolored.bluemap.core.world.World;
 import de.bluecolored.bluemap.core.world.WorldLoader;
 import de.bluecolored.bluemap.core.world.WorldLoaderType;
 import de.bluecolored.bluemap.core.world.bta.BtaPlaceholderPack;
-import de.bluecolored.bluemap.core.world.bta.BtaExtractedPackCheck;
+import de.bluecolored.bluemap.core.world.bta.BtaResourcePacks;
 import de.bluecolored.bluemap.core.world.bta.BtaRegistry;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.NotNull;
@@ -72,8 +72,6 @@ public class BlueMapService implements Closeable {
     private static final PackVersion RESOURCE_PACK_VERSION = new PackVersion(4, 0); // Minecraft 1.13, the earliest format upstream supported
     private static final PackVersion DATA_PACK_VERSION = new PackVersion(12, 0); // Minecraft 1.19.4, the earliest format upstream supported
 
-    /** BlueMap for BTA: file name of the client-exported resource pack, in the data folder on server and client. */
-    public static final String BTA_EXTRACTED_PACK = "bta-extracted.zip";
 
     private final BlueMapConfiguration config;
     private final WebFilesManager webFilesManager;
@@ -314,7 +312,7 @@ public class BlueMapService implements Closeable {
             if (Thread.interrupted()) throw new InterruptedException();
 
             Deque<Path> packRoots = getPackRoots();
-            checkBtaExtractedPack();
+            logBtaResourcePack();
 
             try {
                 ResourcePack resourcePack = new ResourcePack(RESOURCE_PACK_VERSION);
@@ -394,8 +392,8 @@ public class BlueMapService implements Closeable {
 
         // BlueMap for BTA: the pack exported by the client mod (real models and textures). It ranks above the
         // generated placeholder pack, which stays as the fallback for anything the export doesn't cover.
-        Path btaExtractedPack = config.getCoreConfig().getData().resolve(BTA_EXTRACTED_PACK);
-        if (Files.isRegularFile(btaExtractedPack)) packRoots.add(btaExtractedPack);
+        BtaResourcePacks.Selection btaPack = selectBtaResourcePack();
+        if (btaPack != null) packRoots.add(btaPack.pack());
 
         Path defaultBlockstatesPack = updateDefaultBlockstatesPack();
         if (defaultBlockstatesPack != null) packRoots.add(defaultBlockstatesPack);
@@ -428,17 +426,26 @@ public class BlueMapService implements Closeable {
         return resourceExtensionsFile;
     }
 
+    /** BlueMap for BTA: the client-exported pack to load (best fit for the BTA maps, then newest), or null. */
+    private BtaResourcePacks.@Nullable Selection selectBtaResourcePack() {
+        return BtaResourcePacks.select(config.getCoreConfig().getData(), loadBtaRegistries().values());
+    }
+
     /**
-     * Writes the BTA placeholder pack (blocks drawn in their map colours) for the registries of all BTA maps.
-     * Returns null if there are no BTA maps or none of their registry files could be loaded.
+     * BlueMap for BTA: logs which client-exported pack is used, warns if it doesn't fit the blocks and mods of the
+     * BTA maps, and lists packs that aren't used (the admin may delete them; BlueMap never does).
      */
-    /** BlueMap for BTA: warns if the client-exported pack doesn't fit the blocks and mods of the BTA maps. */
-    private void checkBtaExtractedPack() {
-        Path pack = config.getCoreConfig().getData().resolve(BTA_EXTRACTED_PACK);
-        if (!Files.isRegularFile(pack)) return;
-        Collection<BtaRegistry> registries = loadBtaRegistries().values();
-        if (registries.isEmpty()) return;
-        for (String warning : BtaExtractedPackCheck.check(pack, registries)) Logger.global.logWarning(warning);
+    private void logBtaResourcePack() {
+        BtaResourcePacks.Selection selection = selectBtaResourcePack();
+        if (selection == null) return;
+        Logger.global.logInfo("Using the BTA resource pack " + selection.pack().getFileName());
+        for (String warning : selection.result().warnings()) Logger.global.logWarning(warning);
+        if (!selection.unused().isEmpty()) {
+            List<String> names = new ArrayList<>();
+            for (Path unused : selection.unused()) names.add(unused.getFileName().toString());
+            Logger.global.logInfo("Not used (a worse fit or older; delete them if you don't need them): " +
+                    String.join(", ", names));
+        }
     }
 
     /** The registries of all BTA maps, by registry file; files that fail to load are skipped (the map reports it). */
@@ -458,6 +465,10 @@ public class BlueMapService implements Closeable {
         return registries;
     }
 
+    /**
+     * Writes the BTA placeholder pack (blocks drawn in their map colours) for the registries of all BTA maps.
+     * Returns null if there are no BTA maps or none of their registry files could be loaded.
+     */
     private synchronized @Nullable Path updateBtaPlaceholderPack() throws ConfigurationException {
         Path placeholderPackFile = config.getCoreConfig().getData().resolve("btaPlaceholders.zip");
         Map<Path, BtaRegistry> registries = loadBtaRegistries();
