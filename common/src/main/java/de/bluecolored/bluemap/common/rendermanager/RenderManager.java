@@ -48,6 +48,11 @@ public class RenderManager {
     private volatile boolean newTask;
 
     private final LinkedList<RenderTask> renderTasks;
+    /**
+     * BlueMap for BTA: tasks scheduled with {@link #scheduleRenderTaskPriority}. They pause the running task (e.g. a
+     * full map update) at the next point where no render thread is working on it.
+     */
+    private final Set<RenderTask> priorityTasks = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<RenderTask, Long> completedTasks;
 
     public RenderManager() {
@@ -173,6 +178,27 @@ public class RenderManager {
         }
     }
 
+    /**
+     * BlueMap for BTA: schedules a task that runs before everything else, including the running task, which is
+     * paused as soon as no render thread is busy with it and resumed afterwards. Used for live updates, so changes
+     * players make don't wait for a full map update. Not deduplicated against tasks that merely contain this one
+     * (a queued full update re-checks the region later, which is cheap when nothing changed).
+     */
+    public boolean scheduleRenderTaskPriority(RenderTask task) {
+        synchronized (this.renderTasks) {
+            for (RenderTask queued : renderTasks) {
+                if (queued.equals(task)) return false;
+            }
+
+            int index = renderTasks.isEmpty() ? 0 : 1;
+            while (index < renderTasks.size() && priorityTasks.contains(renderTasks.get(index))) index++;
+            renderTasks.add(index, task);
+            priorityTasks.add(task);
+            renderTasks.notifyAll();
+            return true;
+        }
+    }
+
     public int scheduleRenderTasksNext(RenderTask... tasks) {
         synchronized (this.renderTasks) {
             if (renderTasks.size() <= 1)
@@ -208,7 +234,9 @@ public class RenderManager {
             }
 
             // else remove it
-            return renderTasks.remove(task);
+            boolean removed = renderTasks.remove(task);
+            priorityTasks.removeIf(t -> !renderTasks.contains(t));
+            return removed;
         }
     }
 
@@ -220,6 +248,7 @@ public class RenderManager {
             if (removeCondition.test(first)) first.cancel();
             renderTasks.removeIf(removeCondition);
             renderTasks.addFirst(first);
+            priorityTasks.removeIf(t -> !renderTasks.contains(t));
         }
     }
 
@@ -231,6 +260,7 @@ public class RenderManager {
             first.cancel();
             renderTasks.clear();
             renderTasks.addFirst(first);
+            priorityTasks.retainAll(Set.of(first));
         }
     }
 
@@ -309,6 +339,30 @@ public class RenderManager {
                 this.renderTasks.wait(10000);
 
             task = this.renderTasks.getFirst();
+
+            // BlueMap for BTA: a waiting priority task pauses the running task once no thread is busy with it
+            if (!priorityTasks.contains(task)) {
+                RenderTask waiting = null;
+                for (RenderTask queued : renderTasks) {
+                    if (priorityTasks.contains(queued)) {
+                        waiting = queued;
+                        break;
+                    }
+                }
+                if (waiting != null) {
+                    if (busyCount.get() <= 0) {
+                        Logger.global.logDebug("Pausing '" + task.getDescription() + "' for priority task '" + waiting.getDescription() + "'");
+                        renderTasks.remove(waiting);
+                        renderTasks.addFirst(waiting);
+                        this.newTask = true;
+                        renderTasks.notifyAll();
+                    } else {
+                        renderTasks.wait(10000);
+                    }
+                    return;
+                }
+            }
+
             if (this.newTask) {
                 this.newTask = false;
                 this.progressTracker.resetAndStart(task::estimateProgress);
@@ -318,10 +372,9 @@ public class RenderManager {
             // before continuing working on the next RenderTask
             if (!task.hasMoreWork()) {
                 if (busyCount.get() <= 0) {
-                    this.completedTasks.put(
-                            this.renderTasks.removeFirst(),
-                            System.currentTimeMillis()
-                    );
+                    RenderTask completed = this.renderTasks.removeFirst();
+                    this.priorityTasks.remove(completed);
+                    this.completedTasks.put(completed, System.currentTimeMillis());
                     this.renderTasks.notifyAll();
 
                     this.newTask = true;

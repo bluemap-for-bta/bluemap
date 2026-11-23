@@ -26,11 +26,13 @@ package de.bluecolored.bluemap.common.rendermanager;
 
 import com.flowpowered.math.vector.Vector2i;
 import de.bluecolored.bluemap.common.rendermanager.serialization.SerializableRenderTask;
+import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -52,6 +54,34 @@ public final class MapUpdateTask extends CombinedRenderTask implements MapRender
     private MapUpdateTask(BmMap map, Collection<RenderTask> tasks, int currentTaskIndex) {
         super("updating map '%s'".formatted(map.getId()), tasks, currentTaskIndex);
         this.map = map;
+    }
+
+    /**
+     * BlueMap for BTA: before each region, picks the not yet rendered region closest to an online player in this
+     * map's world, so the areas players are in update first. Without players the prepared order stays.
+     */
+    @Override
+    protected void beforeSubTask(List<RenderTask> tasks, int index) {
+        if (!(tasks.get(index) instanceof WorldRegionUpdateTask)) return;
+        Collection<Vector2i> focus = RenderFocus.getPlayerRegions(map);
+        if (focus.isEmpty()) return;
+
+        int best = index;
+        long bestDistance = Long.MAX_VALUE;
+        for (int i = index; i < tasks.size(); i++) {
+            if (!(tasks.get(i) instanceof WorldRegionUpdateTask region)) continue;
+            for (Vector2i player : focus) {
+                long dx = region.getRegionPos().getX() - player.getX(), dz = region.getRegionPos().getY() - player.getY();
+                long distance = dx * dx + dz * dz;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = i;
+                }
+            }
+        }
+        if (best != index) Collections.swap(tasks, index, best);
+        Logger.global.logDebug("Map '" + map.getId() + "': next region " +
+                ((WorldRegionUpdateTask) tasks.get(index)).getRegionPos() + " (nearest to a player)");
     }
 
     @Override

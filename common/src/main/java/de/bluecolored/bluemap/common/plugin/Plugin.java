@@ -40,6 +40,7 @@ import de.bluecolored.bluemap.common.rendermanager.RenderTask;
 import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
 import de.bluecolored.bluemap.common.rendermanager.serialization.BmMapAdapter;
 import de.bluecolored.bluemap.common.rendermanager.serialization.RenderTaskAdapter;
+import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.serialization.Vector2iAdapter;
 import de.bluecolored.bluemap.common.serverinterface.Server;
 import de.bluecolored.bluemap.common.serverinterface.ServerEventListener;
@@ -49,6 +50,9 @@ import de.bluecolored.bluemap.common.web.http.HttpServer;
 import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
+import de.bluecolored.bluemap.core.util.Grid;
+import com.flowpowered.math.vector.Vector3d;
+import de.bluecolored.bluemap.common.serverinterface.Player;
 import de.bluecolored.bluemap.core.map.hires.ArrayTileModel;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.storage.Storage;
@@ -281,6 +285,9 @@ public class Plugin implements ServerEventListener {
                 //initialize render manager
                 renderManager = new RenderManager();
 
+                // BlueMap for BTA: full map updates render the regions around online players first
+                RenderFocus.setPlayerRegions(this::playerRegions);
+
                 //update webapp and settings
                 if (webappConfig.isEnabled())
                     blueMap.createOrUpdateWebApp(false);
@@ -410,10 +417,29 @@ public class Plugin implements ServerEventListener {
         this.unload(false);
     }
 
+    /** BlueMap for BTA: the region positions of the online players in the world of the given map. */
+    private Collection<Vector2i> playerRegions(BmMap map) {
+        ServerWorld serverWorld = serverInterface.getServerWorld(map.getWorld()).orElse(null);
+        if (serverWorld == null) return List.of();
+        Grid regionGrid = map.getWorld().getRegionGrid();
+        Set<Vector2i> regions = new HashSet<>();
+        for (Player player : serverInterface.getOnlinePlayers().values()) {
+            if (!serverWorld.equals(player.getWorld())) continue;
+            Vector3d position = player.getPosition();
+            regions.add(regionGrid.getCell(new Vector2i(
+                    (int) Math.floor(position.getX()),
+                    (int) Math.floor(position.getZ())
+            )));
+        }
+        return regions;
+    }
+
     public void unload(boolean keepWebserver) {
         loadingLock.interruptAndLock();
         try {
             synchronized (this) {
+
+                RenderFocus.setPlayerRegions(null);
 
                 //disable api
                 if (api != null) api.unregister();

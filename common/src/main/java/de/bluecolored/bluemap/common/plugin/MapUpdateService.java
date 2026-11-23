@@ -167,7 +167,8 @@ public class MapUpdateService extends Thread {
             }
 
             scheduledUpdates.remove(regionPos);
-            renderManager.scheduleRenderTask(task);
+            // BlueMap for BTA: live updates run before a running full update instead of waiting for it to finish
+            renderManager.scheduleRenderTaskPriority(task);
             lastUpdateTimes.put(regionPos, System.currentTimeMillis());
 
             verboseLog.accept("Scheduled update for region-file: " + regionPos + " (Map: " + map.getId() + ")");

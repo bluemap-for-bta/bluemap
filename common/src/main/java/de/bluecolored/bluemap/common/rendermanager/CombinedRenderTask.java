@@ -34,6 +34,7 @@ public class CombinedRenderTask implements RenderTask {
     private final String description;
     private final List<RenderTask> tasks;
     private int currentTaskIndex;
+    private boolean started;
 
     public CombinedRenderTask(String description, Collection<RenderTask> tasks) {
         this(description, tasks, 0);
@@ -41,7 +42,7 @@ public class CombinedRenderTask implements RenderTask {
 
     public CombinedRenderTask(String description, Collection<RenderTask> tasks, int currentTaskIndex) {
         this.description = description;
-        this.tasks = Collections.unmodifiableList(new ArrayList<>(tasks));
+        this.tasks = new ArrayList<>(tasks);
         this.currentTaskIndex = currentTaskIndex;
     }
 
@@ -51,15 +52,30 @@ public class CombinedRenderTask implements RenderTask {
 
         synchronized (this) {
             if (!hasMoreWork()) return;
+            if (!started) {
+                started = true;
+                beforeSubTask(this.tasks, this.currentTaskIndex);
+            }
             task = this.tasks.get(this.currentTaskIndex);
 
             if (!task.hasMoreWork()){
                 this.currentTaskIndex++;
+                if (hasMoreWork()) beforeSubTask(this.tasks, this.currentTaskIndex);
                 return;
             }
         }
 
         task.doWork();
+    }
+
+    /**
+     * BlueMap for BTA: called (synchronized) before the sub-task at {@code index} starts. Subclasses may swap a
+     * not yet started sub-task from later in the list into that position to change the order.
+     */
+    protected void beforeSubTask(List<RenderTask> tasks, int index) {}
+
+    public synchronized List<RenderTask> getTasks() {
+        return Collections.unmodifiableList(new ArrayList<>(tasks));
     }
 
     @Override
