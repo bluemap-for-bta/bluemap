@@ -73,7 +73,8 @@ public class PluginLivePlayerInfoTransformer implements LivePlayerInfoTransforme
                 player.getUuid(),
                 playerDisplayNameProvider.get(player.getUuid()),
                 player.getPosition(),
-                player.getRotation()
+                player.getRotation(),
+                player.getNameColor()
         );
     }
 

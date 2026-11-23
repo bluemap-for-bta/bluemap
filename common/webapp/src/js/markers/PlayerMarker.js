@@ -40,6 +40,7 @@ export class PlayerMarker extends Marker {
 
         this.data.playerUuid = playerUuid;
         this.data.name = playerUuid;
+        this.data.nameColor = null;
         this.data.playerHead = playerHead;
         this.data.rotation = {
             pitch: 0,
@@ -93,6 +94,7 @@ export class PlayerMarker extends Marker {
      * @typedef PlayerLike {{
      *      uuid: string,
      *      name: string,
+     *      nameColor?: string,
      *      foreign: boolean,
      *      position: {x: number, y: number, z: number},
      *      rotation: {yaw: number, pitch: number, roll: number}
@@ -148,10 +150,18 @@ export class PlayerMarker extends Marker {
         }
 
         // update name
+        // set as text, not HTML: BTA nicknames are chosen by players
         let name = markerData.name || this.data.playerUuid;
         this.data.name = name;
-        if (this.playerNameElement.innerHTML !== name)
-            this.playerNameElement.innerHTML = name;
+        if (this.playerNameElement.textContent !== name)
+            this.playerNameElement.textContent = name;
+
+        // update name colour (BTA chat colour), only accepting #rrggbb
+        let nameColor = /^#[0-9a-fA-F]{6}$/.test(markerData.nameColor) ? markerData.nameColor : "";
+        if (this.data.nameColor !== (nameColor || null)) {
+            this.data.nameColor = nameColor || null;
+            this.playerNameElement.style.color = nameColor;
+        }
 
         // update world
         this.data.foreign = markerData.foreign;

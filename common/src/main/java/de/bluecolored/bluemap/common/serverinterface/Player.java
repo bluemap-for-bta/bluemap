@@ -26,6 +26,7 @@ package de.bluecolored.bluemap.common.serverinterface;
 
 import com.flowpowered.math.vector.Vector3d;
 import de.bluecolored.bluemap.common.plugin.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -34,6 +35,14 @@ public abstract class Player {
     public abstract UUID getUuid();
 
     public abstract Text getName();
+
+    /**
+     * The colour the web app shows the player's name in, as a CSS hex colour (<code>#rrggbb</code>), or
+     * <code>null</code> for the default.
+     */
+    public @Nullable String getNameColor() {
+        return null;
+    }
 
     public abstract ServerWorld getWorld();
 

@@ -73,6 +73,7 @@ public class LivePlayersDataSupplier implements Supplier<String> {
 
                 json.name("uuid").value(playerInfo.getUuid().toString());
                 json.name("name").value(playerInfo.getName());
+                if (playerInfo.getNameColor() != null) json.name("nameColor").value(playerInfo.getNameColor());
                 json.name("foreign").value(!isCorrectWorld);
 
                 json.name("position").beginObject();

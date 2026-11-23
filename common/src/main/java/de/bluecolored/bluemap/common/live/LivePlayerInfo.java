@@ -29,6 +29,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -41,5 +42,6 @@ public class LivePlayerInfo {
     @NonNull private String name;
     @NonNull private Vector3d position;
     @NonNull private Vector3d rotation;
+    private @Nullable String nameColor;
 
 }
