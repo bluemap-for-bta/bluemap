@@ -53,4 +53,15 @@ public class PluginConfig {
 
     private int playerRenderLimit = -1;
 
+    private int playerUpdateInterval = 1000;
+
+    private boolean pauseChecksWhileEmpty = true;
+
+    /**
+     * Milliseconds between player updates (at least 100).
+     */
+    public int getPlayerUpdateInterval() {
+        return Math.max(playerUpdateInterval, 100);
+    }
+
 }

@@ -109,6 +109,7 @@ public class Plugin implements ServerEventListener {
 
     private Timer timer;
     private Map<String, MapUpdateService> mapUpdateServices;
+    private boolean checksPaused;
     private PlayerSkinUpdater skinUpdater;
     private PluginLivePlayerInfoTransformer livePlayerInfoTransformer;
 
@@ -216,7 +217,7 @@ public class Plugin implements ServerEventListener {
                                     null;
                             LiveMarkersDataSupplier liveMarkersDataSupplier = new LiveMarkersDataSupplier(map.getMarkerSets());
 
-                            mapRequestHandler = new MapRequestHandler(map, livePlayersDataSupplier, liveMarkersDataSupplier, webserverConfig.isSseEnabled());
+                            mapRequestHandler = new MapRequestHandler(map, livePlayersDataSupplier, liveMarkersDataSupplier, webserverConfig.isSseEnabled(), pluginConfig.getPlayerUpdateInterval());
                         } else {
                             Storage storage = blueMap.getOrLoadStorage(mapConfig.getStorage());
                             mapRequestHandler = new MapRequestHandler(storage.map(id));
@@ -638,6 +639,7 @@ public class Plugin implements ServerEventListener {
                     .regionCheckInterval(blueMap.getConfig().getCoreConfig().getRegionFileCheckInterval())
                     .onFullUpdate(instant -> pluginState.getMapState(map).setLastFullUpdate(instant))
                     .build();
+            watcher.setChecksPaused(checksPaused);
             watcher.start();
             mapUpdateServices.put(map.getId(), watcher);
         } catch (IOException ex) {
@@ -686,7 +688,25 @@ public class Plugin implements ServerEventListener {
         }
     }
 
+    /**
+     * Pauses the fallback update checks of all maps while no players are online (see pause-checks-while-empty).
+     */
+    private synchronized void updateChecksPaused() {
+        if (blueMap == null || mapUpdateServices == null) return;
+        boolean paused = blueMap.getConfig().getPluginConfig().isPauseChecksWhileEmpty() &&
+                getServerInterface().getOnlinePlayers().isEmpty();
+        if (paused != checksPaused) {
+            checksPaused = paused;
+            Logger.global.logInfo(paused ?
+                    "No players online: pausing background checks for world changes." :
+                    "Players online: resuming background checks for world changes.");
+        }
+        mapUpdateServices.values().forEach(service -> service.setChecksPaused(paused));
+    }
+
     public boolean checkPausedByPlayerCount() {
+        updateChecksPaused();
+
         CoreConfig coreConfig = getBlueMap().getConfig().getCoreConfig();
         PluginConfig pluginConfig = getBlueMap().getConfig().getPluginConfig();
 

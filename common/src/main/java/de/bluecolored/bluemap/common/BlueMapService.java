@@ -117,6 +117,7 @@ public class BlueMapService implements Closeable {
                 webFilesManager.setFrom(config.getWebappConfig());
                 webFilesManager.setFrom(config.getMapConfigs());
             }
+            webFilesManager.setPlayerUpdateInterval(config.getPluginConfig().getPlayerUpdateInterval());
             webFilesManager.saveSettings();
 
         } catch (IOException ex) {

@@ -468,7 +468,8 @@ export class BlueMapApp {
         this.playerMarkerManager.setAutoUpdateInterval(0);
         return this.playerMarkerManager.update()
             .then(() => {
-                this.playerMarkerManager.setAutoUpdateInterval(1000);
+                // polling is only used without a live (SSE) connection; same interval as the server's player updates
+                this.playerMarkerManager.setAutoUpdateInterval(this.settings.playerUpdateInterval || 1000);
             })
             .catch(e => {
                 alert(this.events, e, "warning");

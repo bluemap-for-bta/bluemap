@@ -94,6 +94,13 @@ public class WebFilesManager {
         addFrom(mapConfigs);
     }
 
+    /**
+     * Milliseconds between player updates, used by the web app when it has to poll (no live connection).
+     */
+    public void setPlayerUpdateInterval(int playerUpdateInterval) {
+        this.settings.playerUpdateInterval = playerUpdateInterval;
+    }
+
     public void addFrom(WebappConfig webappConfig) {
         this.settings.addFrom(webappConfig);
     }
@@ -175,6 +182,8 @@ public class WebFilesManager {
         private String liveDataRoot = "maps";
 
         private boolean clientDecompression = false;
+
+        private int playerUpdateInterval = 1000;
 
         private Set<String> maps = new LinkedHashSet<>();
         private Set<String> scripts = new LinkedHashSet<>();

@@ -57,13 +57,14 @@ public class MapUpdateService extends Thread {
 
     private final BmMap map;
     private final RenderManager renderManager;
-    private final Instant lastFullUpdate;
+    private volatile Instant lastFullUpdate;
     private final Duration fullUpdateInterval;
     private final Duration regionUpdateCooldown;
     private final Duration regionCheckInterval;
     private final WatchService<Vector2i> watchService;
 
     private volatile boolean closed;
+    private boolean checksPaused;
 
     private final Map<Vector2i, ScheduledFuture<?>> scheduledUpdates;
     private final Cache<Vector2i, Long> lastUpdateTimes;
@@ -109,22 +110,7 @@ public class MapUpdateService extends Thread {
         verboseLog.accept("Started watching map '" + map.getId() + "' for updates...");
 
         synchronized (this) {
-            if (!closed && isPositive(fullUpdateInterval)) {
-                Duration delay = Duration.between(Instant.now(), lastFullUpdate.plus(fullUpdateInterval));
-                if (delay.isNegative()) delay = Duration.ZERO;
-                fullUpdateTask = BlueMap.SCHEDULER.scheduleAtFixedRate(
-                        this::fullUpdate,
-                        delay.toMillis(), fullUpdateInterval.toMillis(), TimeUnit.MILLISECONDS
-                );
-            }
-
-            if (!closed && isPositive(regionCheckInterval)) {
-                long interval = regionCheckInterval.toMillis();
-                regionCheckTask = BlueMap.SCHEDULER.scheduleWithFixedDelay(
-                        this::checkRegions,
-                        0, interval, TimeUnit.MILLISECONDS
-                );
-            }
+            if (!checksPaused) startChecks();
         }
 
         try {
@@ -178,12 +164,53 @@ public class MapUpdateService extends Thread {
         }
     }
 
+    /**
+     * Pauses or resumes the two fallback checks: the periodic full update and the region-file scan. File-system
+     * events are still handled while paused. Resuming scans the region-files right away, so changes the file
+     * watcher missed meanwhile are caught.
+     */
+    public synchronized void setChecksPaused(boolean paused) {
+        if (paused == checksPaused) return;
+        checksPaused = paused;
+        if (!isAlive()) return; // run() starts the checks unless paused
+
+        if (paused) stopChecks();
+        else startChecks();
+    }
+
+    private synchronized void startChecks() {
+        if (!closed && fullUpdateTask == null && isPositive(fullUpdateInterval)) {
+            Duration delay = Duration.between(Instant.now(), lastFullUpdate.plus(fullUpdateInterval));
+            if (delay.isNegative()) delay = Duration.ZERO;
+            fullUpdateTask = BlueMap.SCHEDULER.scheduleAtFixedRate(
+                    this::fullUpdate,
+                    delay.toMillis(), fullUpdateInterval.toMillis(), TimeUnit.MILLISECONDS
+            );
+        }
+
+        if (!closed && regionCheckTask == null && isPositive(regionCheckInterval)) {
+            long interval = regionCheckInterval.toMillis();
+            regionCheckTask = BlueMap.SCHEDULER.scheduleWithFixedDelay(
+                    this::checkRegions,
+                    0, interval, TimeUnit.MILLISECONDS
+            );
+        }
+    }
+
+    private synchronized void stopChecks() {
+        if (fullUpdateTask != null) fullUpdateTask.cancel(false);
+        if (regionCheckTask != null) regionCheckTask.cancel(false);
+        fullUpdateTask = null;
+        regionCheckTask = null;
+    }
+
     private synchronized void fullUpdate() {
         if (closed) return;
 
         try {
             verboseLog.accept("Start updating map '" + map.getId() + "'...");
-            onFullUpdate.accept(Instant.now());
+            lastFullUpdate = Instant.now();
+            onFullUpdate.accept(lastFullUpdate);
             renderManager.scheduleRenderTaskNext(MapUpdatePreparationTask.updateMap(map, renderManager));
         } catch (Exception ex) {
             Logger.global.logError("Exception trying to start full-update of map '" + map.getId() + "'.", ex);

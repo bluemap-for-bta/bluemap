@@ -47,9 +47,10 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
             BmMap map,
             @Nullable Supplier<String> livePlayersDataSupplier,
             @Nullable Supplier<String> liveMarkerDataSupplier,
-            boolean useSSE
+            boolean useSSE,
+            long playerUpdateIntervalMillis
     ) {
-        this(map.getStorage(), livePlayersDataSupplier, liveMarkerDataSupplier, useSSE);
+        this(map.getStorage(), livePlayersDataSupplier, liveMarkerDataSupplier, useSSE, playerUpdateIntervalMillis);
 
         if (useSSE) {
             map.getHiresModelManager().addTileUpdateListener(tile -> onTileUpdate(tile, 0));
@@ -58,14 +59,15 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
     }
 
     public MapRequestHandler(MapStorage mapStorage) {
-        this(mapStorage, null, null, false);
+        this(mapStorage, null, null, false, 1000);
     }
 
     public MapRequestHandler(
             MapStorage mapStorage,
             @Nullable Supplier<String> livePlayersDataSupplier,
             @Nullable Supplier<String> liveMarkerDataSupplier,
-            boolean useSSE
+            boolean useSSE,
+            long playerUpdateIntervalMillis
     ) {
         register(".*", new MapStorageRequestHandler(mapStorage));
 
@@ -94,7 +96,7 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
         }
 
         if (livePlayersDataSupplier != null) {
-            this.playerDataBroadcaster = new LiveDataSupplierBroadcaster<>(livePlayersDataSupplier, 1000);
+            this.playerDataBroadcaster = new LiveDataSupplierBroadcaster<>(livePlayersDataSupplier, playerUpdateIntervalMillis);
             if (useSSE) registerSseCallback(this.playerDataBroadcaster, this::onPlayerUpdate);
             register("live/players\\.json", "", new JsonDataRequestHandler(this.playerDataBroadcaster));
         }
