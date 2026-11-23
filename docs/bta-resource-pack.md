@@ -49,3 +49,17 @@ as a full block for occlusion, and culls its neighbours' faces when those quads 
 
 Code: `core/.../resources/pack/resourcepack/model/Quad.java`, `Model.getQuads()`,
 `core/.../map/hires/block/ResourceModelRenderer.buildModelQuadResource`.
+
+## Fluids
+
+BTA fluids use BlueMap's liquid renderer (`"renderer": "bluemap:liquid"` in the blockstate variant, model textures
+`still` and `flow`), which shapes the surface from the neighbouring fluid levels. Two additions make it work for BTA:
+
+- **Level from metadata:** a block state without a `level` property takes its fluid level from `meta` (BTA: 0 =
+  source, 1–7 = flowing, 8 and up = falling). `BlockState.getLiquidLevel()`.
+- **Fluid groups:** `blockProperties.json` accepts `"fluid": "<group>"`. Blocks with the same group form one body of
+  liquid: no faces between them and a shared surface. BTA's still and flowing water are separate blocks, so the
+  exporter gives both the same group (one group per fluid material). Without a group, upstream's rule applies
+  (`minecraft:water`/waterlogged, or the same block ID). `LiquidModelRenderer.isSameLiquid`.
+
+The exporter takes the textures from what BTA draws on a lone source block: top face = `still`, side face = `flow`.

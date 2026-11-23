@@ -236,6 +236,10 @@ public class LiquidModelRenderer implements BlockRenderer {
     private boolean isSameLiquid(ExtendedBlock block){
         BlockState blockState = block.getBlockState();
 
+        // BlueMap for BTA: blocks of the same fluid (e.g. still and flowing water) form one body of liquid
+        String fluid = this.block.getProperties().getFluid();
+        if (fluid != null) return fluid.equals(block.getProperties().getFluid());
+
         if (this.blockState.isWater())
             return blockState.isWater() || blockState.isWaterlogged() || block.getProperties().isAlwaysWaterlogged();
 

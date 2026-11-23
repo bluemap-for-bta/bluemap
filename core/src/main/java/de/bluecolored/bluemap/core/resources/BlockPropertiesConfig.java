@@ -66,6 +66,7 @@ public class BlockPropertiesConfig {
                         case "alwaysWaterlogged" -> bsValueBuilder.alwaysWaterlogged(json.nextBoolean());
                         case "randomOffset" -> bsValueBuilder.randomOffset(json.nextBoolean());
                         case "cullingIdentical" -> bsValueBuilder.cullingIdentical(json.nextBoolean());
+                        case "fluid" -> bsValueBuilder.fluid(json.nextString()); // BlueMap for BTA
                         default -> {}
                     }
                 }

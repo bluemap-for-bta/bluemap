@@ -118,6 +118,8 @@ public class BlockState {
         if (liquidLevel == -1) {
             try {
                 String levelString = properties.get("level");
+                // BlueMap for BTA: BTA fluids keep their level in the block metadata (0 = source, 8+ = falling)
+                if (levelString == null) levelString = properties.get("meta");
                 liquidLevel = levelString != null ? Integer.parseInt(levelString) : 0;
                 if (liquidLevel > 15) liquidLevel = 15;
                 if (liquidLevel < 0) liquidLevel = 0;

@@ -31,6 +31,11 @@ public class BlockProperties {
     public static final BlockProperties DEFAULT = new BlockProperties();
 
     private Tristate culling, occluding, alwaysWaterlogged, randomOffset, cullingIdentical;
+    /**
+     * BlueMap for BTA: the fluid this block belongs to (e.g. still and flowing water share one), or null. The liquid
+     * renderer treats blocks of the same fluid as one body of liquid (no faces between them, shared surface).
+     */
+    private String fluid;
 
     public BlockProperties() {
         this.culling = Tristate.UNDEFINED;
@@ -74,14 +79,20 @@ public class BlockProperties {
         return cullingIdentical.getOr(false);
     }
 
+    public String getFluid() {
+        return fluid;
+    }
+
     public Builder toBuilder() {
-        return new BlockProperties(
+        BlockProperties copy = new BlockProperties(
                 culling,
                 occluding,
                 alwaysWaterlogged,
                 randomOffset,
                 cullingIdentical
-        ).new Builder();
+        );
+        copy.fluid = fluid;
+        return copy.new Builder();
     }
 
     public static Builder builder() {
@@ -115,7 +126,13 @@ public class BlockProperties {
             return this;
         }
 
+        public Builder fluid(String fluid) {
+            BlockProperties.this.fluid = fluid;
+            return this;
+        }
+
         public Builder from(BlockProperties other) {
+            if (other.fluid != null) fluid = other.fluid;
             culling = other.culling.getOr(culling);
             occluding = other.occluding.getOr(occluding);
             alwaysWaterlogged = other.alwaysWaterlogged.getOr(alwaysWaterlogged);
@@ -148,6 +165,10 @@ public class BlockProperties {
             return cullingIdentical;
         }
 
+        public String getFluid() {
+            return fluid;
+        }
+
     }
 
     @Override
@@ -158,6 +179,7 @@ public class BlockProperties {
                ", alwaysWaterlogged=" + alwaysWaterlogged +
                ", randomOffset=" + randomOffset +
                ", cullingIdentical=" + cullingIdentical +
+               ", fluid=" + fluid +
                '}';
     }
 
