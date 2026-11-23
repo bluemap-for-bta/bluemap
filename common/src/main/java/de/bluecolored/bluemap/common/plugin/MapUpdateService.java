@@ -147,16 +147,17 @@ public class MapUpdateService extends Thread {
     private synchronized void updateRegion(Vector2i regionPos) {
         if (closed) return;
 
-        // BTA saves changed chunks every few seconds (autosaveInterval), so a region file may never stay unchanged
-        // for long. An already scheduled update is kept instead of being pushed back by every save; it reads the
-        // region as it is when it runs.
+        // Throttle: the first change is rendered right away (after a short delay so the save can finish), later
+        // changes within the cooldown are collected into one update when it ends. BTA saves changed chunks every few
+        // seconds (autosaveInterval), so an already scheduled update is kept instead of being pushed back by every
+        // save; it reads the region as it is when it runs.
         ScheduledFuture<?> task = scheduledUpdates.get(regionPos);
         if (task != null && !task.isDone()) return;
 
         Long lastUpdateTime = lastUpdateTimes.getIfPresent(regionPos);
         if (lastUpdateTime == null) lastUpdateTime = 0L;
         long timeSinceLastUpdate = System.currentTimeMillis() - lastUpdateTime;
-        long delay = Math.max(regionUpdateCooldown.toMillis() - timeSinceLastUpdate, 5000);
+        long delay = Math.max(regionUpdateCooldown.toMillis() - timeSinceLastUpdate, 1000);
 
         task = BlueMap.SCHEDULER.schedule(() -> scheduleRegionUpdate(regionPos), delay, TimeUnit.MILLISECONDS);
         scheduledUpdates.put(regionPos, task);

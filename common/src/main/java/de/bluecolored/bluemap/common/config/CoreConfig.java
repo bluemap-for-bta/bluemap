@@ -39,7 +39,7 @@ public class CoreConfig {
 
     private int renderThreadPriority = Thread.NORM_PRIORITY;
 
-    private int updateCooldown = 60;
+    private int updateCooldown = 10;
     private int fullUpdateInterval = 1440;
     private int regionFileCheckInterval = 5;
 
