@@ -21,13 +21,23 @@ and removed features ([removed-features.md](removed-features.md)).
 
 ## Render priority
 
-- **Live updates first** (`RenderManager.scheduleRenderTaskPriority`). Live updates are priority tasks: they pause a
+- **Live updates near players first** (`RenderManager.scheduleRenderTaskPriority`). Live updates of regions within
+  one region of an online player (`MapUpdateService.PRIORITY_REGION_DISTANCE`) are priority tasks: they pause a
   running task (e.g. a full map update) as soon as no render thread is busy with it, run, and the paused task
-  resumes where it stopped. Upstream appended them behind a running full update.
+  resumes where it stopped. Upstream appended them behind a running full update. Live updates farther away join the
+  normal queue, so a burst of changes far away (e.g. snowfall) doesn't hold back the ones next to players.
 - **Full updates start around players** (`RenderFocus`, `MapUpdateTask.beforeSubTask`). Before each region, a full
   update picks the remaining region closest to an online player in the map's world (the plugin provides the
   positions); without players, upstream's order (least recently updated, then distance from 0,0) stays.
 - Debug log: one summary line per map every 5 minutes (live updates done, pauses) when there were any.
+
+## Seasons
+
+A BTA map's colours follow its world's current season (see [bta-resource-pack.md](bta-resource-pack.md)). The
+server samples the season every second; when it differs from the one a map was rendered with (kept in
+`pluginState.json` as `bta-color-season`), the whole map is re-rendered through the normal queue (live updates
+near players still go first). BTA fades between two seasons' colour maps around each change; the map switches once
+instead. A season change while the server was off is caught at the next start. `Plugin.checkColorSeasons`.
 
 ## Web app and web server
 

@@ -63,3 +63,56 @@ BTA fluids use BlueMap's liquid renderer (`"renderer": "bluemap:liquid"` in the 
   (`minecraft:water`/waterlogged, or the same block ID). `LiquidModelRenderer.isSameLiquid`.
 
 The exporter takes the textures from what BTA draws on a lone source block: top face = `still`, side face = `flow`.
+
+## Neighbour rules (`btaNeighbours.json`)
+
+BTA saves no connection state: fences, panes, redstone wire, snowy grass, rope, fire on walls and connected glass
+ask the world about their neighbours while drawing. The exporter finds out generically which neighbour positions a
+block's model reads (reads for lighting and for hiding faces don't count), sorts every block state into groups by
+the picture it produces at each of those positions (group 0: what an empty position looks like), and renders every
+combination. The blockstate gets one variant per combination, keyed by a made-up property `n`:
+
+```
+"n=<meta class>.<group>.<group>..."   (one group per position, in the rule's order)
+```
+
+`assets/<ns>/btaNeighbours.json` tells the renderer how to build that value from the real neighbours:
+
+```json
+{
+  "minecraft:block/fence_planks_oak": {
+    "positions": [[-1, 0, 0], [0, 0, -1], [0, 0, 1], [1, 0, 0]],
+    "metaClasses": [0, 0, 1],
+    "groups": [{"minecraft:block/planks_oak": 1, "some:block": [0, 1, 1]}, {}, {}, {}]
+  }
+}
+```
+
+- `positions`: offsets from the block.
+- `metaClasses` (optional): the block's own meta values by look (missing: class 0, also past the end).
+- `groups`: per position, the group of each neighbour block: one number for all its meta values, or a list by meta
+  (past the end: 0). Blocks not listed are group 0.
+
+Packs higher in the order win per block. A variant the table can't produce falls back to the blockstate's `""`
+variant (the block alone). `BtaNeighbourRules`, `BlockStateModelRenderer.renderModel`.
+
+Blockstates with many variants keyed by one property are looked up by value (`Variants`, from 16 variants on)
+instead of being tested one by one; the first variant of a value still wins, as in upstream's scan.
+
+## Colours by climate and season (`@bta:`)
+
+`blockColors.json` accepts `@bta:<colorizer>[/<noise>]` for BTA's colorizer blocks (grass, leaves, water, moss, ...):
+
+- The colour map is `minecraft:colormap/<colorizer>/<file>` (exported from the client's textures, so texture packs
+  count), with `<file>` the first that exists of: the world's current season (e.g. `overworld_fall`), the world
+  type's own map (`hell`, `winter`), the dimension (`overworld`, `nether`, `drift`), `default`. Same order as BTA's
+  `Colorizer`.
+- It is looked up with the block column's temperature and humidity from the chunk (`TemperatureMap`,
+  `HumidityMap`), with BTA's (and Minecraft's) colour map formula. No blending between columns.
+- Noise (optional): `tallgrass` and `fall_leaves` reproduce BTA's `BlockColorTallGrass` and `BlockColorLeavesOak`
+  offsets with BTA's own noise (provided by the server). BTA 8.0.1 doesn't use them for any block; they are there for
+  mods that do.
+- `water` on a retro world type stays uncoloured, as in BTA.
+
+The season comes from the live world (`BtaWorld.getColorSeason`, set by the server); without it (CLI), the
+dimension's map is used. `BtaColorizerCalculator`, `BtaColorSeason`.

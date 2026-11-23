@@ -66,6 +66,9 @@ public class BtaWorld implements World {
     @ToString.Exclude
     private final ChunkGrid<Chunk> chunkGrid;
 
+    /** Which colour maps the BTA colours use (set by the server from the live world); see {@link BtaColorSeason}. */
+    private volatile BtaColorSeason colorSeason;
+
     // render fingerprints of chunks by position, see BtaRenderFingerprintRegion
     private final Cache<Long, Long> renderFingerprintCache = Caches.with()
             .maximumSize(1 << 18)
@@ -79,6 +82,11 @@ public class BtaWorld implements World {
         this.dimensionType = new BtaDimensionType(dimensionInfo);
         this.dimensionFolder = worldFolder.resolve("dimensions").resolve(Integer.toString(dimensionInfo.getId()));
         this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType), dimensionFolder.resolve("region"));
+        this.colorSeason = BtaColorSeason.of(dimension);
+    }
+
+    public void setColorSeason(BtaColorSeason colorSeason) {
+        this.colorSeason = colorSeason;
     }
 
     @Override

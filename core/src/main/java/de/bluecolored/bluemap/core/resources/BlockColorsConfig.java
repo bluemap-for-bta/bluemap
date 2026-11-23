@@ -29,6 +29,7 @@ import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculator;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculatorFactory;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculatorType;
+import de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.math.Color;
@@ -116,6 +117,10 @@ public class BlockColorsConfig {
             Logger.global.noFloodDebug("Found empty color-config value, using default");
             return defaultColorCalculatorFactory;
         }
+
+        // BlueMap for BTA: colorizer colours by climate and season (@bta:<colorizer>[/<noise>])
+        if (configValue.startsWith("@" + BtaColorizerCalculator.PREFIX))
+            return BtaColorizerCalculator.factory(configValue.substring(1));
 
         if (configValue.charAt(0) == '@') {
             Key calculatorTypeKey = Key.parse(configValue.substring(1), Key.MINECRAFT_NAMESPACE);

@@ -38,7 +38,7 @@ import java.util.Objects;
 public class ExtendedBlock implements BlockAccess {
 
     @Getter private int x, y, z;
-    private BlockAccess blockAccess;
+    @Getter private BlockAccess blockAccess; // BlueMap for BTA: getter (the BTA colours need the world and chunk)
 
     @Getter private ResourcePack resourcePack;
     @Getter private RenderSettings renderSettings;

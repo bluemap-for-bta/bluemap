@@ -25,6 +25,7 @@
 package de.bluecolored.bluemap.common.plugin;
 
 import de.bluecolored.bluemap.core.map.BmMap;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 
 import java.time.Instant;
@@ -68,6 +69,15 @@ public class PluginState {
 
         private boolean updateEnabled = true;
         private long lastFullUpdate = 0;
+        private @Nullable String btaColorSeason = null; // BlueMap for BTA: the season the map was rendered with
+
+        public @Nullable String getBtaColorSeason() {
+            return btaColorSeason;
+        }
+
+        public void setBtaColorSeason(@Nullable String btaColorSeason) {
+            this.btaColorSeason = btaColorSeason;
+        }
 
         public boolean isUpdateEnabled() {
             return updateEnabled;

@@ -45,6 +45,8 @@ public class BtaChunk implements Chunk {
     private final @Nullable Section[] sections; // index = section y - minSectionY
     private final int minSectionY;
     private final int renderFingerprint;
+    // BlueMap for BTA colours: climate per column (index x * 16 + z, as BTA), null if missing
+    private final double @Nullable [] temperature, humidity;
 
     BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
         this.registry = registry;
@@ -69,6 +71,28 @@ public class BtaChunk implements Chunk {
         }
         this.hasBlocks = anyBlocks;
         this.renderFingerprint = BtaRenderFingerprint.of(level);
+        this.temperature = climateOrNull(level.getDoubleArray("TemperatureMap"));
+        this.humidity = climateOrNull(level.getDoubleArray("HumidityMap"));
+    }
+
+    private static double @Nullable [] climateOrNull(double @Nullable [] values) {
+        return values != null && values.length == 256 ? values : null;
+    }
+
+    /** The column's temperature (0-1) as BTA saved it; 0.5 if the chunk has none. */
+    public double getTemperature(int x, int z) {
+        return climate(temperature, x, z);
+    }
+
+    /** The column's humidity (0-1) as BTA saved it; 0.5 if the chunk has none. */
+    public double getHumidity(int x, int z) {
+        return climate(humidity, x, z);
+    }
+
+    private static double climate(double @Nullable [] values, int x, int z) {
+        if (values == null) return 0.5;
+        double value = values[(x & 0xF) * 16 + (z & 0xF)];
+        return Double.isFinite(value) ? value : 0.5; // BTA fills them in lazily (unset: -infinity)
     }
 
     /**

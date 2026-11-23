@@ -62,6 +62,8 @@ import de.bluecolored.bluemap.core.util.nbt.LenientListAdapter;
 import de.bluecolored.bluemap.core.util.nbt.RegistryAdapter;
 import de.bluecolored.bluemap.core.util.stream.FilepartTransaction;
 import de.bluecolored.bluemap.core.world.World;
+import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import de.bluecolored.bluenbt.BlueNBT;
 import de.bluecolored.bluenbt.TypeToken;
 import lombok.AccessLevel;
@@ -288,6 +290,9 @@ public class Plugin implements ServerEventListener {
                 // BlueMap for BTA: full map updates render the regions around online players first
                 RenderFocus.setPlayerRegions(this::playerRegions);
 
+                // BlueMap for BTA: colours follow the live world's season (before anything renders)
+                checkColorSeasons();
+
                 //update webapp and settings
                 if (webappConfig.isEnabled())
                     blueMap.createOrUpdateWebApp(false);
@@ -348,6 +353,15 @@ public class Plugin implements ServerEventListener {
                     }
                 };
                 timer.schedule(fileWatcherRestartTask, TimeUnit.HOURS.toMillis(1), TimeUnit.HOURS.toMillis(1));
+
+                // BlueMap for BTA: re-render maps when their world's season changes
+                TimerTask colorSeasonTask = new TimerTask() {
+                    @Override
+                    public void run() {
+                        checkColorSeasons();
+                    }
+                };
+                timer.schedule(colorSeasonTask, TimeUnit.SECONDS.toMillis(5), TimeUnit.SECONDS.toMillis(5));
 
                 //update all (non frozen) maps
                 Duration fullUpdateInterval = coreConfig.getFullUpdateInterval();
@@ -432,6 +446,37 @@ public class Plugin implements ServerEventListener {
             )));
         }
         return regions;
+    }
+
+    /**
+     * BlueMap for BTA: gives each BTA map's world its live colour season and re-renders a map (all tiles, normal
+     * queue) when the season differs from the one it was rendered with. The rendered season is kept in the plugin
+     * state, so a season change while the server was off is caught at the next start.
+     */
+    private synchronized void checkColorSeasons() {
+        BlueMapService blueMap = this.blueMap;
+        RenderManager renderManager = this.renderManager;
+        if (blueMap == null || renderManager == null) return;
+        try {
+            for (BmMap map : blueMap.getMaps().values()) {
+                if (!(map.getWorld() instanceof BtaWorld world)) continue;
+                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
+                if (season == null) continue;
+                if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
+
+                PluginState.MapState state = pluginState.getMapState(map);
+                String rendered = state.getBtaColorSeason();
+                if (season.id().equals(rendered)) continue;
+                state.setBtaColorSeason(season.id());
+                if (rendered == null || !state.isUpdateEnabled()) continue; // first run, or the map is frozen
+
+                Logger.global.logInfo("The season of map '" + map.getId() + "' changed (" + rendered + " -> " +
+                        season.id() + "), re-rendering it ...");
+                renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+            }
+        } catch (RuntimeException ex) {
+            Logger.global.logError("Exception trying to check the seasons of the maps", ex);
+        }
     }
 
     public void unload(boolean keepWebserver) {
