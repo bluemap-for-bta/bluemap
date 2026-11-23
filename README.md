@@ -8,6 +8,7 @@
 > **AI disclosure:** this fork is being developed with assistance from Claude, an AI model by Anthropic.
 >
 > Upstream features removed from this fork are listed in [docs/removed-features.md](docs/removed-features.md).
+> Behaviour that differs from upstream: [docs/bta-behaviour-changes.md](docs/bta-behaviour-changes.md); BTA resource-pack additions: [docs/bta-resource-pack.md](docs/bta-resource-pack.md).
 >
 > *The original BlueMap README follows.*
 

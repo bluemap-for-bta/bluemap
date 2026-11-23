@@ -1,0 +1,49 @@
+# Changed upstream behaviour
+
+Behaviour of this fork that differs from upstream BlueMap 5.29, apart from BTA world loading
+([bta-world-format.md](bta-world-format.md)), the resource-pack additions ([bta-resource-pack.md](bta-resource-pack.md))
+and removed features ([removed-features.md](removed-features.md)).
+
+## Live updates
+
+- **Throttle instead of debounce** (`MapUpdateService.updateRegion`). Upstream pushed a region's update back with
+  every file change, and BTA saves busy regions every few seconds (`autosaveInterval`), so they never updated. Now
+  the first change renders after 1 s, later changes within `update-cooldown` (core.conf, default 10 s) are collected
+  into one update when the cooldown ends.
+- **One render per region** (`MapUpdateService.scheduleRegionUpdate`). Scheduling a region task cancels that region's
+  running task, and a region task records its progress only when it finishes. A new update for a region therefore
+  waits until the queued or running task for it is done; the next one then re-renders only the chunks that changed.
+- **Content fingerprint** (`BtaRenderFingerprint`, `BtaRenderFingerprintRegion`). BTA re-saves loaded chunks without
+  changes; chunks are compared by a hash of what the map shows (ignoring `TicksOnUnload`, `TicksList`, `Entities`),
+  so unchanged re-saves don't re-render.
+- **Idle pause** (`plugin.conf` `pause-checks-while-empty`, default true). With nobody online, the periodic full
+  update and region-file scan are paused; file-system events are still handled; resuming scans right away.
+
+## Render priority
+
+- **Live updates first** (`RenderManager.scheduleRenderTaskPriority`). Live updates are priority tasks: they pause a
+  running task (e.g. a full map update) as soon as no render thread is busy with it, run, and the paused task
+  resumes where it stopped. Upstream appended them behind a running full update.
+- **Full updates start around players** (`RenderFocus`, `MapUpdateTask.beforeSubTask`). Before each region, a full
+  update picks the remaining region closest to an online player in the map's world (the plugin provides the
+  positions); without players, upstream's order (least recently updated, then distance from 0,0) stays.
+- Debug log: one summary line per map every 5 minutes (live updates done, pauses) when there were any.
+
+## Web app and web server
+
+- **Web app files re-extracted when the bundled web app changes** (`WebFilesManager`, `.webapp-hash`). Upstream only
+  extracted them when `index.html` was missing, so upgrades kept the old web app. Edits to shipped files are
+  overwritten; other files are kept.
+- **Caching:** `webserver.conf` ships `Cache-Control: no-cache` (revalidate) and map files get ETags (304 when
+  unchanged); error responses are `no-store`, so a 404 (e.g. a player head requested before its download finished)
+  isn't cached for a day.
+- **Player markers:** names rendered as text, not HTML; BTA chat colours shown (`Player.getNameColor`, validated
+  `#rrggbb`); player heads retried a few times when the skin isn't there yet.
+- **`player-update-interval`** (`plugin.conf`, ms, default 1000, min 100): how often player positions are sampled,
+  pushed and polled by the web app.
+
+## Resource pack check
+
+On load, `bta-extracted.zip` is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
+pack doesn't cover (drawn as flat colours) and mods installed on both sides with different versions are logged as
+warnings (`java` and `fabricloader` ignored, client-only mods not compared).
