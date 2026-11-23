@@ -114,3 +114,16 @@ General notes for restoring anything:
 **Rewired:** `Server.getServerWorld` and `BlueMapWorldImpl.getSaveFolder` use `BtaWorld`; the debug command no longer shows "data-version"; the default loader (`MapConfig.loader`, `ConfigManager` serializer default) is `bluemap:bta`.
 
 **To restore:** bring back the files above from `v5.29`, add `ANVIL` to `WorldLoaderType.REGISTRY` and `MCA` to `RegionType.REGISTRY`, and re-add the `MCAWorld` branches in the four places listed. Check the restored code for Java 21+ features (it was converted to Java 17 before removal, see the "Target Java 17" commit).
+
+---
+
+## HTML in player names (web app)
+
+**Changed in:** commit "Show player names as text, optionally coloured".
+
+**What it did:** the web app inserted a player's name into the map label with `innerHTML`, so a `PlayerDisplayNameProvider` registered through BlueMapAPI could return HTML (e.g. coloured or formatted names).
+
+**Why removed:** BTA nicknames are chosen by players, so treating them as HTML would let any player inject markup or script into every map viewer's browser. The label now uses `textContent`. Colour comes from `Player.getNameColor()` (sent as `nameColor` in `players.json`, `#rrggbb` only).
+
+**To restore:** switch `PlayerMarker.updateFromData` back to `innerHTML`, but only for names from a trusted provider; never for BTA nicknames.
+
