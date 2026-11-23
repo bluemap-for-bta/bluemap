@@ -39,6 +39,7 @@ import de.bluecolored.bluemap.core.resources.pack.resourcepack.atlas.Atlas;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.BlockState;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.entitystate.EntityState;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Quad;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.TextureVariable;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.ColorMap;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
@@ -340,6 +341,13 @@ public class ResourcePack extends Pack {
             for (TextureVariable textureVariable : model.getTextures().values()) {
                 if (textureVariable.isReference()) continue;
                 usedTextures.add(textureVariable.getTexturePath());
+            }
+            // BlueMap for BTA: raw faces may name their texture directly instead of referencing the textures map
+            if (model.getQuads() != null) {
+                for (Quad quad : model.getQuads()) {
+                    if (quad == null || quad.getTexture().isReference()) continue;
+                    usedTextures.add(quad.getTexture().getTexturePath());
+                }
             }
         }
         for (ResourcePackExtension extension : extensions.values()) {
