@@ -58,14 +58,17 @@ public class BtaRegistry {
 
     @Getter private final Path source;
     @Getter private final String gameVersion;
+    /** Mod id to version, as the server's mod loader reported them (includes "minecraft" = the BTA version). */
+    @Getter private final Map<String, String> mods;
     private final BlockInfo[] blocksById;
     private final Map<Key, DimensionInfo> dimensions;
 
     private final BlockState[][] blockStates;
 
-    private BtaRegistry(Path source, String gameVersion, BlockInfo[] blocksById, Map<Key, DimensionInfo> dimensions) {
+    private BtaRegistry(Path source, String gameVersion, Map<String, String> mods, BlockInfo[] blocksById, Map<Key, DimensionInfo> dimensions) {
         this.source = source;
         this.gameVersion = gameVersion;
+        this.mods = mods;
         this.blocksById = blocksById;
         this.dimensions = dimensions;
         this.blockStates = new BlockState[blocksById.length][];
@@ -159,6 +162,14 @@ public class BtaRegistry {
 
         String gameVersion = root.getAsJsonObject("game").get("version").getAsString();
 
+        Map<String, String> mods = new LinkedHashMap<>();
+        if (root.has("mods")) {
+            for (JsonElement element : root.getAsJsonArray("mods")) {
+                JsonObject json = element.getAsJsonObject();
+                mods.put(json.get("id").getAsString(), json.get("version").getAsString());
+            }
+        }
+
         List<BlockInfo> blocks = new ArrayList<>();
         int maxId = 0;
         for (JsonElement element : root.getAsJsonArray("blocks")) {
@@ -197,7 +208,7 @@ public class BtaRegistry {
             dimensions.put(dimension.getKey(), dimension);
         }
 
-        return new BtaRegistry(source, gameVersion, blocksById, Collections.unmodifiableMap(dimensions));
+        return new BtaRegistry(source, gameVersion, Collections.unmodifiableMap(mods), blocksById, Collections.unmodifiableMap(dimensions));
     }
 
     /** Returns 256 colours (ARGB, 0 = no colour) indexed by metadata. */

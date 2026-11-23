@@ -43,6 +43,7 @@ import de.bluecolored.bluemap.core.world.World;
 import de.bluecolored.bluemap.core.world.WorldLoader;
 import de.bluecolored.bluemap.core.world.WorldLoaderType;
 import de.bluecolored.bluemap.core.world.bta.BtaPlaceholderPack;
+import de.bluecolored.bluemap.core.world.bta.BtaExtractedPackCheck;
 import de.bluecolored.bluemap.core.world.bta.BtaRegistry;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.NotNull;
@@ -313,6 +314,7 @@ public class BlueMapService implements Closeable {
             if (Thread.interrupted()) throw new InterruptedException();
 
             Deque<Path> packRoots = getPackRoots();
+            checkBtaExtractedPack();
 
             try {
                 ResourcePack resourcePack = new ResourcePack(RESOURCE_PACK_VERSION);
@@ -430,9 +432,17 @@ public class BlueMapService implements Closeable {
      * Writes the BTA placeholder pack (blocks drawn in their map colours) for the registries of all BTA maps.
      * Returns null if there are no BTA maps or none of their registry files could be loaded.
      */
-    private synchronized @Nullable Path updateBtaPlaceholderPack() throws ConfigurationException {
-        Path placeholderPackFile = config.getCoreConfig().getData().resolve("btaPlaceholders.zip");
+    /** BlueMap for BTA: warns if the client-exported pack doesn't fit the blocks and mods of the BTA maps. */
+    private void checkBtaExtractedPack() {
+        Path pack = config.getCoreConfig().getData().resolve(BTA_EXTRACTED_PACK);
+        if (!Files.isRegularFile(pack)) return;
+        Collection<BtaRegistry> registries = loadBtaRegistries().values();
+        if (registries.isEmpty()) return;
+        for (String warning : BtaExtractedPackCheck.check(pack, registries)) Logger.global.logWarning(warning);
+    }
 
+    /** The registries of all BTA maps, by registry file; files that fail to load are skipped (the map reports it). */
+    private Map<Path, BtaRegistry> loadBtaRegistries() {
         Map<Path, BtaRegistry> registries = new LinkedHashMap<>();
         for (MapConfig mapConfig : config.getMapConfigs().values()) {
             if (mapConfig.getLoader() != WorldLoaderType.BTA || mapConfig.getWorld() == null) continue;
@@ -442,9 +452,15 @@ public class BlueMapService implements Closeable {
                 registries.put(registryFile, BtaRegistry.load(registryFile));
             } catch (IOException ex) {
                 // the map itself will fail to load with this error, no need to report it twice
-                Logger.global.logDebug("Skipping BTA registry for placeholder pack: " + ex);
+                Logger.global.logDebug("Skipping BTA registry: " + ex);
             }
         }
+        return registries;
+    }
+
+    private synchronized @Nullable Path updateBtaPlaceholderPack() throws ConfigurationException {
+        Path placeholderPackFile = config.getCoreConfig().getData().resolve("btaPlaceholders.zip");
+        Map<Path, BtaRegistry> registries = loadBtaRegistries();
 
         try {
             Files.deleteIfExists(placeholderPackFile);

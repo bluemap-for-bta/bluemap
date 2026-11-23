@@ -1,0 +1,132 @@
+/*
+ * This file is part of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
+ * Copyright (c) contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.core.world.bta;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/**
+ * BlueMap for BTA: checks whether the client-exported pack ({@code bta-extracted.zip}) fits the server's blocks and
+ * mods. Blocks the pack doesn't cover fall back to flat placeholder colours; a mod present on both sides with a
+ * different version may draw its blocks differently than the pack shows.
+ */
+public final class BtaExtractedPackCheck {
+
+    /** Written by the client mod's exporter at the root of the pack. */
+    public static final String INFO_FILE = "bluemap-bta-extract.json";
+    /** Not content: the JVM and the mod loader can differ without changing any block. */
+    private static final Set<String> IGNORED_MODS = Set.of("java", "fabricloader");
+    private static final int EXAMPLES = 5;
+
+    private BtaExtractedPackCheck() {}
+
+    /** Returns human-readable warnings (empty if the pack fits all registries). */
+    public static List<String> check(Path pack, Collection<BtaRegistry> registries) {
+        JsonObject info;
+        try (ZipFile zip = new ZipFile(pack.toFile())) {
+            ZipEntry entry = zip.getEntry(INFO_FILE);
+            if (entry == null) return List.of(pack.getFileName() + " has no " + INFO_FILE + "; it can't be checked against this server.");
+            try (Reader reader = new InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8)) {
+                info = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        } catch (IOException | RuntimeException ex) {
+            return List.of("Failed to read " + INFO_FILE + " from " + pack.getFileName() + ": " + ex);
+        }
+
+        List<String> warnings = new ArrayList<>();
+        Map<String, String> packMods = mods(info);
+
+        Set<String> covered = new HashSet<>();
+        if (info.has("exportedBlocks")) info.getAsJsonArray("exportedBlocks").forEach(e -> covered.add(e.getAsString()));
+        if (info.has("skippedBlocks")) info.getAsJsonArray("skippedBlocks").forEach(e -> covered.add(e.getAsString()));
+        if (!info.has("exportedBlocks")) {
+            warnings.add(pack.getFileName() + " was made by an older version of the client mod; export it again.");
+        }
+
+        Set<String> missing = new TreeSet<>();
+        Map<String, String> versionDiffs = new TreeMap<>();
+        for (BtaRegistry registry : registries) {
+            if (info.has("exportedBlocks")) {
+                for (BtaRegistry.BlockInfo block : registry.getBlocks()) {
+                    if (block.getId() == 0) continue; // air
+                    String key = block.getKey().getFormatted();
+                    if (!covered.contains(key)) missing.add(key);
+                }
+            }
+            registry.getMods().forEach((id, serverVersion) -> {
+                if (IGNORED_MODS.contains(id)) return;
+                String packVersion = packMods.get(id);
+                if (packVersion != null && !packVersion.equals(serverVersion))
+                    versionDiffs.put(id, "server " + serverVersion + ", pack " + packVersion);
+            });
+        }
+
+        if (!missing.isEmpty()) {
+            warnings.add(missing.size() + " block(s) of this server aren't in " + pack.getFileName() +
+                    " and are drawn as flat colours: " + examples(missing) +
+                    ". Export the pack again from a client with the server's mods.");
+        }
+        if (!versionDiffs.isEmpty()) {
+            List<String> diffs = new ArrayList<>();
+            versionDiffs.forEach((id, versions) -> diffs.add(id + " (" + versions + ")"));
+            warnings.add(pack.getFileName() + " was exported with different mod versions than this server runs: " +
+                    String.join(", ", diffs) + ". Blocks of these mods may look different on the map than in game.");
+        }
+        return warnings;
+    }
+
+    /** {@code "mods": [{"id": ..., "version": ...}]}, or the exporter's first format {@code ["id version", ...]}. */
+    private static Map<String, String> mods(JsonObject info) {
+        Map<String, String> mods = new HashMap<>();
+        if (!info.has("mods")) return mods;
+        for (JsonElement element : info.getAsJsonArray("mods")) {
+            if (element.isJsonObject()) {
+                JsonObject mod = element.getAsJsonObject();
+                mods.put(mod.get("id").getAsString(), mod.get("version").getAsString());
+            } else {
+                String[] parts = element.getAsString().split(" ", 2);
+                if (parts.length == 2) mods.put(parts[0], parts[1]);
+            }
+        }
+        return mods;
+    }
+
+    private static String examples(Collection<String> keys) {
+        List<String> list = new ArrayList<>(keys);
+        String shown = String.join(", ", list.subList(0, Math.min(EXAMPLES, list.size())));
+        return list.size() > EXAMPLES ? shown + ", ..." : shown;
+    }
+
+}
