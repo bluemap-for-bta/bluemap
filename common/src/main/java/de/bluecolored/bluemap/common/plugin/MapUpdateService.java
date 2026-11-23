@@ -147,9 +147,11 @@ public class MapUpdateService extends Thread {
     private synchronized void updateRegion(Vector2i regionPos) {
         if (closed) return;
 
-        // we only want to start the render when there were no changes on a file for at least 5 seconds
-        ScheduledFuture<?> task = scheduledUpdates.remove(regionPos);
-        if (task != null) task.cancel(false);
+        // BTA saves changed chunks every few seconds (autosaveInterval), so a region file may never stay unchanged
+        // for long. An already scheduled update is kept instead of being pushed back by every save; it reads the
+        // region as it is when it runs.
+        ScheduledFuture<?> task = scheduledUpdates.get(regionPos);
+        if (task != null && !task.isDone()) return;
 
         Long lastUpdateTime = lastUpdateTimes.getIfPresent(regionPos);
         if (lastUpdateTime == null) lastUpdateTime = 0L;
