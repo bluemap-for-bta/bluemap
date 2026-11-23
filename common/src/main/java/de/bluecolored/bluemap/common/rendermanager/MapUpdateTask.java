@@ -79,9 +79,11 @@ public final class MapUpdateTask extends CombinedRenderTask implements MapRender
                 }
             }
         }
-        if (best != index) Collections.swap(tasks, index, best);
-        Logger.global.logDebug("Map '" + map.getId() + "': next region " +
-                ((WorldRegionUpdateTask) tasks.get(index)).getRegionPos() + " (nearest to a player)");
+        if (best != index) {
+            Collections.swap(tasks, index, best);
+            Logger.global.logDebug("Map '" + map.getId() + "': next region " +
+                    ((WorldRegionUpdateTask) tasks.get(index)).getRegionPos() + " (nearest to a player)");
+        }
     }
 
     @Override

@@ -25,10 +25,13 @@
 package de.bluecolored.bluemap.common.rendermanager;
 
 import de.bluecolored.bluemap.core.util.math.MathUtil;
+import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -53,6 +56,10 @@ public class RenderManager {
      * full map update) at the next point where no render thread is working on it.
      */
     private final Set<RenderTask> priorityTasks = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** BlueMap for BTA: per map: [live updates done, times the running task was paused]; logged every 5 minutes. */
+    private final Map<String, int[]> priorityStats = new TreeMap<>();
+    private static final long PRIORITY_SUMMARY_MINUTES = 5;
+    private ScheduledFuture<?> prioritySummaryTask;
     private final Map<RenderTask, Long> completedTasks;
 
     public RenderManager() {
@@ -91,6 +98,10 @@ public class RenderManager {
 
             this.running = true;
 
+            if (prioritySummaryTask != null) prioritySummaryTask.cancel(false);
+            prioritySummaryTask = BlueMap.SCHEDULER.scheduleAtFixedRate(this::logPrioritySummary,
+                    PRIORITY_SUMMARY_MINUTES, PRIORITY_SUMMARY_MINUTES, TimeUnit.MINUTES);
+
             for (int i = 0; i < threadCount; i++) {
                 WorkerThread worker = new WorkerThread(threadPriority);
                 this.workerThreads.add(worker);
@@ -102,6 +113,8 @@ public class RenderManager {
     public void stop() {
         synchronized (this.workerThreads) {
             this.running = false;
+            if (prioritySummaryTask != null) prioritySummaryTask.cancel(false);
+            prioritySummaryTask = null;
             for (WorkerThread worker : workerThreads) worker.interrupt();
             if (progressTracker != null) progressTracker.cancel();
         }
@@ -197,6 +210,23 @@ public class RenderManager {
             renderTasks.notifyAll();
             return true;
         }
+    }
+
+    private static String mapId(RenderTask task) {
+        return task instanceof MapRenderTask mapTask ? mapTask.getMap().getId() : "-";
+    }
+
+    /** BlueMap for BTA: one debug line per map with the live updates of the last minutes, if there were any. */
+    private void logPrioritySummary() {
+        Map<String, int[]> stats;
+        synchronized (this.renderTasks) {
+            if (priorityStats.isEmpty()) return;
+            stats = new TreeMap<>(priorityStats);
+            priorityStats.clear();
+        }
+        stats.forEach((map, counts) -> Logger.global.logDebug("Map '" + map + "': " + counts[0] +
+                " live updates in the last " + PRIORITY_SUMMARY_MINUTES + " minutes, running task paused " +
+                counts[1] + " times for them"));
     }
 
     public int scheduleRenderTasksNext(RenderTask... tasks) {
@@ -351,7 +381,7 @@ public class RenderManager {
                 }
                 if (waiting != null) {
                     if (busyCount.get() <= 0) {
-                        Logger.global.logDebug("Pausing '" + task.getDescription() + "' for priority task '" + waiting.getDescription() + "'");
+                        priorityStats.computeIfAbsent(mapId(waiting), k -> new int[2])[1]++;
                         renderTasks.remove(waiting);
                         renderTasks.addFirst(waiting);
                         this.newTask = true;
@@ -373,7 +403,8 @@ public class RenderManager {
             if (!task.hasMoreWork()) {
                 if (busyCount.get() <= 0) {
                     RenderTask completed = this.renderTasks.removeFirst();
-                    this.priorityTasks.remove(completed);
+                    if (this.priorityTasks.remove(completed))
+                        priorityStats.computeIfAbsent(mapId(completed), k -> new int[2])[0]++;
                     this.completedTasks.put(completed, System.currentTimeMillis());
                     this.renderTasks.notifyAll();
 
