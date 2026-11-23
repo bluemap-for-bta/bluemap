@@ -59,6 +59,15 @@ public interface Server {
     Path getConfigFolder();
 
     /**
+     * Returns the folder used by default for BlueMap's data (render state, logs) when a new core config is written.
+     * The default webroot is its "web" subfolder.
+     */
+    @DebugDump
+    default Path getDefaultDataFolder() {
+        return Path.of("bluemap");
+    }
+
+    /**
      * Returns the folder that contains the mod-jars
      */
     @DebugDump

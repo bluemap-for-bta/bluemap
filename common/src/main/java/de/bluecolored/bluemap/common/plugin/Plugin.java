@@ -140,6 +140,8 @@ public class Plugin implements ServerEventListener {
                 BlueMapConfigManager configManager = BlueMapConfigManager.builder()
                         .gameVersion(serverInterface.getGameVersion())
                         .configRoot(serverInterface.getConfigFolder())
+                        .defaultDataFolder(serverInterface.getDefaultDataFolder())
+                        .defaultWebroot(serverInterface.getDefaultDataFolder().resolve("web"))
                         .packsFolder(packsFolder)
                         .modsFolder(serverInterface.getModsFolder().orElse(null))
                         .defaultBlockStates(serverInterface.getDefaultBlockstates())
