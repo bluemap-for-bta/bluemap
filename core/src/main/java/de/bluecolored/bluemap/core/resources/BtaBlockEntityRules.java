@@ -292,12 +292,14 @@ public class BtaBlockEntityRules {
         final String[] lines;
         final String[] colorPath, glowPath;
         final int[] colors, glowColors;
+        final boolean glowOutline;
         final List<Map<String, Set<String>>> whens;
         final List<double[][]> lineMaps;
         private final Map<String, Variant> cache = new ConcurrentHashMap<>();
 
-        TextAttachment(String[] lines, String[] colorPath, String[] glowPath, int[] colors, int[] glowColors,
+        TextAttachment(String[] lines, String[] colorPath, String[] glowPath, int[] colors, int[] glowColors, boolean glowOutline,
                        List<Map<String, Set<String>>> whens, List<double[][]> lineMaps) {
+            this.glowOutline = glowOutline;
             this.lines = lines;
             this.colorPath = colorPath;
             this.glowPath = glowPath;
@@ -332,12 +334,12 @@ public class BtaBlockEntityRules {
             Variant cached = cache.get(key);
             if (cached != null) return cached;
             if (cache.size() > 4096) cache.clear();
-            Variant variant = build(text, lineMaps.get(transform), rgb, glow, pack);
+            Variant variant = build(text, lineMaps.get(transform), rgb, glow, glow && glowOutline, pack);
             if (variant != null) cache.put(key, variant);
             return variant;
         }
 
-        private static @Nullable Variant build(String[] text, double[][] maps, int rgb, boolean glow, ResourcePack pack) {
+        private static @Nullable Variant build(String[] text, double[][] maps, int rgb, boolean glow, boolean outline, ResourcePack pack) {
             BtaFont font = pack.getBtaFont();
             JsonArray quads = new JsonArray();
             int[][] mesh = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
@@ -345,7 +347,31 @@ public class BtaBlockEntityRules {
                 double[] m = maps[line];
                 if (m == null || text[line].isEmpty()) continue;
                 int startX = -(font.width(text[line]) / 2);
-                for (BtaFont.Glyph g : font.layout(text[line], startX, rgb)) {
+                // the text's front: the side its quads face (corners (0,1) (1,1) (1,0) wind around it)
+                double[] ex = {m[0], m[3], m[6]}, ey = {m[1], m[4], m[7]};
+                double[] n = {ey[1] * ex[2] - ey[2] * ex[1], ey[2] * ex[0] - ey[0] * ex[2], ey[0] * ex[1] - ey[1] * ex[0]};
+                double nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                for (BtaFont.Glyph g : font.layout(text[line], startX, rgb, outline)) {
+                    BtaFont.Outline o = g.outline();
+                    if (o != null && nl > 0) {
+                        // behind the glyph, in a quarter of its colour (BTA's font shader)
+                        JsonArray vertices = new JsonArray();
+                        for (int[] corner : mesh) {
+                            double x = o.x()[corner[0]], y = o.y()[corner[1]];
+                            JsonArray v = new JsonArray();
+                            for (int k = 0; k < 3; k++) v.add((float) ((m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] - n[k] / nl * 0.0005) * 16));
+                            v.add((float) o.u()[corner[0]]);
+                            v.add((float) o.v()[corner[1]]);
+                            vertices.add(v);
+                        }
+                        int quarter = (g.rgb() >> 2) & 0x3F3F3F;
+                        JsonObject quad = new JsonObject();
+                        quad.add("vertices", vertices);
+                        quad.addProperty("texture", o.page().getFormatted());
+                        quad.addProperty("color", String.format("#%06x", quarter));
+                        if (glow) quad.addProperty("light", 15);
+                        quads.add(quad);
+                    }
                     JsonArray vertices = new JsonArray();
                     for (int[] corner : mesh) {
                         double x = g.x()[corner[0]], y = g.y()[corner[1]];
@@ -387,7 +413,8 @@ public class BtaBlockEntityRules {
                 maps.add(m);
             }
             return new TextAttachment(lines, splitPath(json.get("colorPath").getAsString()), splitPath(json.get("glowPath").getAsString()),
-                    hexColors(json.getAsJsonArray("colors")), hexColors(json.getAsJsonArray("glowColors")), whens, maps);
+                    hexColors(json.getAsJsonArray("colors")), hexColors(json.getAsJsonArray("glowColors")),
+                    json.has("glowOutline") && json.get("glowOutline").getAsBoolean(), whens, maps);
         }
 
         private static int[] hexColors(JsonArray array) {

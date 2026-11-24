@@ -195,7 +195,8 @@ A rule may also have `attachments`: things drawn from saved data that aren't a f
   `btaFont.json` (below), centred as BTA does (minus half the width, the width rounded up), and placed by the matching
   transform's per-line map from font units to block units (`lines`: row-major 3x3, x, y and translation for each
   block coordinate; null for a line that has no place). Colour: `colors[<saved value at colorPath>]`, or `glowColors`
-  and full light when the value at `glowPath` is set.
+  and full light when the value at `glowPath` is set; with `"glowOutline": true` glowing text is outlined (BTA's
+  Fancy text outline setting, the exporting player's choice).
 - **Pixels** (`"type": "pixels"`; flag patterns): the byte array at `path` holds a `width` x `height` image, `bits`
   per pixel, low bits first. Palette index 0 is empty; index i is the item in slot i-1 of the list `paletteList`
   (`paletteSlotKey`, `paletteIdKey`, `paletteDamageKey`): if it is item `paletteItem`, the colour is
@@ -220,9 +221,14 @@ highest-priority pack that has one:
 ```
 
 Per character code: the advance, then (if it has a glyph) the glyph rectangle relative to the pen (`x0 x1 y0 y1`,
-font units, y down), its texture coordinates (`u0 u1 v0 v1`, 0-16) and the page. Layout follows BTA:
-`§0`-`§f` chat colours, `§<rrggbb>`, `§l` bold (advance + 1, glyph drawn twice half a unit apart), `§r` reset,
-`§+`/`§-` push/pop; other styles (italic, underline, strikethrough, obfuscated, outline) are drawn plain for now.
+font units, y down), its texture coordinates (`u0 u1 v0 v1`, 0-16) and the page, then (if present) the same eight
+values for its outline on `outlinePage`. Layout follows BTA: `§0`-`§f` chat colours, `§<rrggbb>`, `§l` bold
+(advance + 1, glyph drawn twice half a unit apart), `§p` outline, `§r` reset, `§+`/`§-` push/pop; other styles
+(italic, underline, strikethrough, obfuscated) are drawn plain for now.
+
+Outlines are baked by the export as BTA's font shader draws them: each glyph's pixels grown by 2 texels in every
+direction (5x5), each glyph in its own slot of one texture; the map draws that quad (1 font unit larger on each side)
+just behind the glyph in a quarter of its colour.
 Characters the export didn't include (BTA's unicode fallback font) are skipped. The pages are kept when the pack's
 textures are filtered. `BtaFont`, `BtaFontTest`.
 

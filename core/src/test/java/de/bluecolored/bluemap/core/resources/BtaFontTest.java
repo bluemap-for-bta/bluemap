@@ -39,7 +39,8 @@ class BtaFontTest {
         Path file = dir.resolve("btaFont.json");
         String chat = "\"#000000\",\"#ff0000\"" + ",\"#ffffff\"".repeat(14);
         Files.writeString(file, "{\"pages\": [\"bluemap-bta:block/te/font/0\"], \"chatColors\": [" + chat + "], \"chars\": {" +
-                "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0], \"32\": [4]}}");
+                "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0, -1, 3.5, -1, 5, 0, 1, 0, 1], \"32\": [4]}, " +
+                "\"outlinePage\": \"bluemap-bta:block/te/font/outline\"}");
         BtaFont font = new BtaFont();
         font.load(file);
         return font;
@@ -67,6 +68,17 @@ class BtaFontTest {
         assertEquals(6.5, bold.get(2).x()[0], 1e-9, "bold adds 1 to the advance");
         List<BtaFont.Glyph> hex = font.layout("§<00ff00>A", 0, 0);
         assertEquals(0x00ff00, hex.get(0).rgb());
+    }
+
+    @Test
+    void outlineFromGlowOrCodeUntilReset(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        List<BtaFont.Glyph> glowing = font.layout("A§rA", 0, 0xffffff, true);
+        assertEquals(-1, glowing.get(0).outline().x()[0], 1e-9, "outline is 1 font unit larger");
+        assertEquals(null, glowing.get(1).outline(), "§r clears the outline");
+        assertEquals(null, font.layout("A", 0, 0).get(0).outline());
+        assertEquals(5.5 - 1, font.layout("A§pA", 0, 0).get(1).outline().x()[0], 1e-9);
+        assertEquals(2, font.getPages().size(), "the outline texture counts as a font texture");
     }
 
 }
