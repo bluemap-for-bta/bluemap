@@ -226,7 +226,9 @@ values for its outline on `outlinePage`. Layout follows BTA: `§0`-`§f` chat co
 (advance + 1, glyph drawn twice half a unit apart), `§p` outline, `§o` italic (BTA's shader quad, twice the glyph
 plus 1 unit before and 2 after, leans from +1 unit at its top to -1 at its bottom), `§n` underline (the unit below
 the glyph) and `§m` strikethrough (the unit above its middle), both across the shader quad in the glyph's colour on
-the `white` texture, `§r` reset, `§+`/`§-` push/pop; obfuscated (`§k`) is drawn plain.
+the `white` texture, `§k` scrambled (frozen: each character replaced by a drawable one picked by a random
+sequence seeded with the line's text, advancing by the original's width rounded up, as BTA), `§r` reset, `§+`/`§-`
+push/pop.
 
 Outlines are baked by the export as BTA's font shader draws them: each glyph's pixels grown by 2 texels in every
 direction (5x5), each glyph in its own slot of one texture; the map draws that quad (1 font unit larger on each side)

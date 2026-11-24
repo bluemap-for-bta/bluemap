@@ -39,7 +39,8 @@ class BtaFontTest {
         Path file = dir.resolve("btaFont.json");
         String chat = "\"#000000\",\"#ff0000\"" + ",\"#ffffff\"".repeat(14);
         Files.writeString(file, "{\"pages\": [\"bluemap-bta:block/te/font/0\"], \"chatColors\": [" + chat + "], \"chars\": {" +
-                "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0, -1, 3.5, -1, 5, 0, 1, 0, 1], \"32\": [4]}, " +
+                "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0, -1, 3.5, -1, 5, 0, 1, 0, 1], \"32\": [4], " +
+                "\"66\": [3, 0, 1, 0, 4, 2, 2.5, 4, 5, 0]}, " +
                 "\"outlinePage\": \"bluemap-bta:block/te/font/outline\", \"white\": \"bluemap-bta:block/te/white\"}");
         BtaFont font = new BtaFont();
         font.load(file);
@@ -100,6 +101,17 @@ class BtaFontTest {
         assertEquals(1, strike.get(1).y()[0], 1e-9, "the unit above the glyph's middle (8 / 4 = 2)");
         assertEquals(2, strike.get(1).y()[1], 1e-9);
         assertEquals(1, font.layout("§m§rA", 0, 0).size(), "§r ends it");
+    }
+
+    @Test
+    void scrambledTextIsFrozen(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        List<BtaFont.Glyph> a = font.layout("§kAA B", 0, 0), b = font.layout("§kAA B", 0, 0);
+        assertEquals(3, a.size(), "spaces stay spaces");
+        for (int i = 0; i < a.size(); i++) assertEquals(a.get(i).u()[0], b.get(i).u()[0], 1e-9, "same line, same scramble");
+        // advances: A rounds 5.5 up to 6, so the second glyph's pen is at 6 (its glyph starts at x0 = 0)
+        assertEquals(6, a.get(1).x()[0], 1e-9);
+        assertEquals(6 + 6 + 4, a.get(2).x()[0], 1e-9);
     }
 
 }

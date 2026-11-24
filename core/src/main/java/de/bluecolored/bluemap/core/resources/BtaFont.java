@@ -44,7 +44,7 @@ import java.util.Map;
  * BlueMap for BTA: the game's font for text on the map ({@code btaFont.json}, written by the client export), and
  * BTA's text layout: {@code §} codes ({@code 0-9a-f} chat colours, {@code §<rrggbb>} colours, {@code l} bold,
  * {@code p} outline, {@code o} italic, {@code n} underline, {@code m} strikethrough, {@code r} reset, {@code +}/{@code -}
- * push/pop; obfuscated ({@code k}) is drawn plain), advances, and the line width as
+ * push/pop, {@code k} scrambled: frozen, the same line always scrambles the same way), advances, and the line width as
  * BTA rounds it.
  * <pre>
  * {"pages": ["bluemap-bta:block/te/font/0", ...], "chatColors": ["#ffffff", ...],
@@ -154,10 +154,12 @@ public class BtaFont {
         List<Glyph> out = new ArrayList<>();
         double x = startX;
         int rgb = baseRgb;
-        boolean bold = false, outlined = baseOutline, italic = false, underline = false, strike = false;
+        boolean bold = false, outlined = baseOutline, italic = false, underline = false, strike = false, obfuscated = false;
         int[] stackRgb = new int[16];
         boolean[] stackBold = new boolean[16], stackOutline = new boolean[16], stackItalic = new boolean[16],
-                stackUnderline = new boolean[16], stackStrike = new boolean[16];
+                stackUnderline = new boolean[16], stackStrike = new boolean[16], stackObfuscated = new boolean[16];
+        // scrambled text (§k) is frozen: the same line always scrambles the same way
+        java.util.Random random = new java.util.Random(line.hashCode());
         int stack = 0;
         int length = line.length();
         for (int i = 0; i < length; i++) {
@@ -191,9 +193,10 @@ public class BtaFont {
                         else if (next == 'o') italic = true;
                         else if (next == 'n') underline = true;
                         else if (next == 'm') strike = true;
+                        else if (next == 'k') obfuscated = true;
                         else if (next == 'r') { // BTA: back to the base colour, no styles
                             rgb = baseRgb;
-                            bold = outlined = italic = underline = strike = false;
+                            bold = outlined = italic = underline = strike = obfuscated = false;
                         } else if (next == '+' && stack < stackRgb.length - 1) {
                             stackRgb[stack] = rgb;
                             stackBold[stack] = bold;
@@ -201,6 +204,7 @@ public class BtaFont {
                             stackItalic[stack] = italic;
                             stackUnderline[stack] = underline;
                             stackStrike[stack] = strike;
+                            stackObfuscated[stack] = obfuscated;
                             stack++;
                         } else if (next == '-' && stack > 0) {
                             stack--;
@@ -210,6 +214,7 @@ public class BtaFont {
                             italic = stackItalic[stack];
                             underline = stackUnderline[stack];
                             strike = stackStrike[stack];
+                            obfuscated = stackObfuscated[stack];
                         }
                         i++;
                         continue;
@@ -218,6 +223,12 @@ public class BtaFont {
             }
             double[] g = glyphs.get(c);
             if (g == null) continue; // not in the exported font (BTA would use its unicode fallback)
+            double advance = g[0];
+            if (obfuscated && c != ' ' && g.length >= 10) {
+                // BTA: a random character the font can draw, any width, in the place of this one (its width rounded up)
+                advance = Math.ceil(g[0]);
+                g = glyphs.get(obfuscatedChar(random));
+            }
             if (g.length >= 10 && (int) g[9] < pages.size()) {
                 // BTA's shader quad is twice the glyph, 1 unit more to the left/top and 2 to the right/bottom
                 double quadW = 2 * (g[2] - g[1]), quadH = 2 * (g[4] - g[3]);
@@ -240,9 +251,22 @@ public class BtaFont {
                     if (strike) out.add(new Glyph(across, new double[] {g[3] + quadH / 4 - 1, g[3] + quadH / 4}, full, full, white, rgb, null, slant));
                 }
             }
-            x += g[0] + (bold ? 1 : 0);
+            x += advance + (bold ? 1 : 0);
         }
         return out;
+    }
+
+    private char[] drawable;
+
+    /** A random character with a glyph (BTA picks from the first 32767 codes). */
+    private char obfuscatedChar(java.util.Random random) {
+        if (drawable == null) {
+            drawable = glyphs.entrySet().stream()
+                    .filter(e -> e.getValue().length >= 10 && e.getKey() < 32767)
+                    .map(Map.Entry::getKey).sorted()
+                    .map(String::valueOf).collect(java.util.stream.Collectors.joining()).toCharArray();
+        }
+        return drawable[random.nextInt(drawable.length)];
     }
 
     public @Nullable double[] glyph(char c) {
