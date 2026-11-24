@@ -40,7 +40,7 @@ class BtaFontTest {
         String chat = "\"#000000\",\"#ff0000\"" + ",\"#ffffff\"".repeat(14);
         Files.writeString(file, "{\"pages\": [\"bluemap-bta:block/te/font/0\"], \"chatColors\": [" + chat + "], \"chars\": {" +
                 "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0, -1, 3.5, -1, 5, 0, 1, 0, 1], \"32\": [4]}, " +
-                "\"outlinePage\": \"bluemap-bta:block/te/font/outline\"}");
+                "\"outlinePage\": \"bluemap-bta:block/te/font/outline\", \"white\": \"bluemap-bta:block/te/white\"}");
         BtaFont font = new BtaFont();
         font.load(file);
         return font;
@@ -78,7 +78,28 @@ class BtaFontTest {
         assertEquals(null, glowing.get(1).outline(), "§r clears the outline");
         assertEquals(null, font.layout("A", 0, 0).get(0).outline());
         assertEquals(5.5 - 1, font.layout("A§pA", 0, 0).get(1).outline().x()[0], 1e-9);
-        assertEquals(2, font.getPages().size(), "the outline texture counts as a font texture");
+        assertEquals(3, font.getPages().size(), "the outline and white textures count as font textures");
+    }
+
+    @Test
+    void italicUnderlineStrikethrough(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        // glyph A: x 0..2.5, y 0..4, so its shader quad is 5 x 8 (+3)
+        BtaFont.Glyph italic = font.layout("§oA", 0, 0).get(0);
+        assertEquals(1 - 2.0 / 11, italic.shift(0), 1e-9, "top of the glyph leans right");
+        assertEquals(1 - 2 * 5.0 / 11, italic.shift(4), 1e-9);
+        assertEquals(0, font.layout("A", 0, 0).get(0).shift(0), 1e-9);
+        List<BtaFont.Glyph> under = font.layout("§nA", 0, 0x123456);
+        assertEquals(2, under.size());
+        assertEquals(4, under.get(1).y()[0], 1e-9, "underline starts at the glyph's bottom");
+        assertEquals(5, under.get(1).y()[1], 1e-9);
+        assertEquals(-1, under.get(1).x()[0], 1e-9);
+        assertEquals(7, under.get(1).x()[1], 1e-9, "across the shader quad: x - 1 to x + 5 + 2");
+        assertEquals(0x123456, under.get(1).rgb());
+        List<BtaFont.Glyph> strike = font.layout("§mA", 0, 0);
+        assertEquals(1, strike.get(1).y()[0], 1e-9, "the unit above the glyph's middle (8 / 4 = 2)");
+        assertEquals(2, strike.get(1).y()[1], 1e-9);
+        assertEquals(1, font.layout("§m§rA", 0, 0).size(), "§r ends it");
     }
 
 }

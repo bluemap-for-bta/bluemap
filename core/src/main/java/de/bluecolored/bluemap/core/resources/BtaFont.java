@@ -43,7 +43,8 @@ import java.util.Map;
 /**
  * BlueMap for BTA: the game's font for text on the map ({@code btaFont.json}, written by the client export), and
  * BTA's text layout: {@code §} codes ({@code 0-9a-f} chat colours, {@code §<rrggbb>} colours, {@code l} bold,
- * {@code p} outline, {@code r} reset, {@code +}/{@code -} push/pop; the other styles are drawn plain), advances, and the line width as
+ * {@code p} outline, {@code o} italic, {@code n} underline, {@code m} strikethrough, {@code r} reset, {@code +}/{@code -}
+ * push/pop; obfuscated ({@code k}) is drawn plain), advances, and the line width as
  * BTA rounds it.
  * <pre>
  * {"pages": ["bluemap-bta:block/te/font/0", ...], "chatColors": ["#ffffff", ...],
@@ -58,6 +59,8 @@ public class BtaFont {
 
     private final List<Key> pages = new ArrayList<>();
     private @Nullable Key outlinePage;
+    /** A plain white texture, for underlines and strikethroughs. */
+    private @Nullable Key white;
     private final int[] chatColors = new int[16];
     private final Map<Character, double[]> glyphs = new HashMap<>();
     private boolean loaded;
@@ -72,6 +75,7 @@ public class BtaFont {
         if (root == null) return;
         for (JsonElement page : root.getAsJsonArray("pages")) pages.add(Key.parse(page.getAsString()));
         if (root.has("outlinePage")) outlinePage = Key.parse(root.get("outlinePage").getAsString());
+        if (root.has("white")) white = Key.parse(root.get("white").getAsString());
         JsonArray colors = root.getAsJsonArray("chatColors");
         for (int i = 0; i < 16 && i < colors.size(); i++) chatColors[i] = Integer.parseInt(colors.get(i).getAsString().substring(1), 16);
         for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("chars").entrySet()) {
@@ -89,14 +93,28 @@ public class BtaFont {
 
     /** The font's textures (pages and the outline texture). */
     public List<Key> getPages() {
-        if (outlinePage == null) return pages;
         List<Key> all = new ArrayList<>(pages);
-        all.add(outlinePage);
+        if (outlinePage != null) all.add(outlinePage);
+        if (white != null) all.add(white);
         return all;
     }
 
     /** A glyph quad: corners in font units (pen at 0), texture coordinates (0-16), page texture, colour, light. */
-    public record Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline) {}
+    public record Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline,
+                        double @Nullable [] slant) {
+
+        Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline) {
+            this(x, y, u, v, page, rgb, outline, null);
+        }
+
+        /**
+         * Italic (BTA's font vertex shader): the glyph's shader quad (top {@code slant[0]}, height {@code slant[1]}
+         * + 3) leans by +1 font unit at its top to -1 at its bottom; 0 if not italic.
+         */
+        public double shift(double y) {
+            return slant == null ? 0 : 1 - 2 * (y - slant[0] + 1) / (slant[1] + 3);
+        }
+    }
 
     /** A glyph's outline (BTA's {@code §p} / glowing sign text): quad, texture coordinates on {@code page}. */
     public record Outline(double[] x, double[] y, double[] u, double[] v, Key page) {}
@@ -136,9 +154,10 @@ public class BtaFont {
         List<Glyph> out = new ArrayList<>();
         double x = startX;
         int rgb = baseRgb;
-        boolean bold = false, outlined = baseOutline;
+        boolean bold = false, outlined = baseOutline, italic = false, underline = false, strike = false;
         int[] stackRgb = new int[16];
-        boolean[] stackBold = new boolean[16], stackOutline = new boolean[16];
+        boolean[] stackBold = new boolean[16], stackOutline = new boolean[16], stackItalic = new boolean[16],
+                stackUnderline = new boolean[16], stackStrike = new boolean[16];
         int stack = 0;
         int length = line.length();
         for (int i = 0; i < length; i++) {
@@ -169,20 +188,28 @@ public class BtaFont {
                         if (code < 16) rgb = chatColors[code];
                         else if (next == 'l') bold = true;
                         else if (next == 'p') outlined = true;
+                        else if (next == 'o') italic = true;
+                        else if (next == 'n') underline = true;
+                        else if (next == 'm') strike = true;
                         else if (next == 'r') { // BTA: back to the base colour, no styles
                             rgb = baseRgb;
-                            bold = false;
-                            outlined = false;
+                            bold = outlined = italic = underline = strike = false;
                         } else if (next == '+' && stack < stackRgb.length - 1) {
                             stackRgb[stack] = rgb;
                             stackBold[stack] = bold;
                             stackOutline[stack] = outlined;
+                            stackItalic[stack] = italic;
+                            stackUnderline[stack] = underline;
+                            stackStrike[stack] = strike;
                             stack++;
                         } else if (next == '-' && stack > 0) {
                             stack--;
                             rgb = stackRgb[stack];
                             bold = stackBold[stack];
                             outlined = stackOutline[stack];
+                            italic = stackItalic[stack];
+                            underline = stackUnderline[stack];
+                            strike = stackStrike[stack];
                         }
                         i++;
                         continue;
@@ -192,15 +219,25 @@ public class BtaFont {
             double[] g = glyphs.get(c);
             if (g == null) continue; // not in the exported font (BTA would use its unicode fallback)
             if (g.length >= 10 && (int) g[9] < pages.size()) {
+                // BTA's shader quad is twice the glyph, 1 unit more to the left/top and 2 to the right/bottom
+                double quadW = 2 * (g[2] - g[1]), quadH = 2 * (g[4] - g[3]);
+                double[] slant = italic ? new double[] {g[3], quadH} : null;
                 Outline outline = outlined && g.length >= 18 && outlinePage != null
                         ? new Outline(new double[] {x + g[10], x + g[11] + (bold ? 0.5 : 0)}, new double[] {g[12], g[13]},
                                 new double[] {g[14], g[15]}, new double[] {g[16], g[17]}, outlinePage)
                         : null;
                 out.add(new Glyph(new double[] {x + g[1], x + g[2]}, new double[] {g[3], g[4]},
-                        new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, outline));
+                        new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, outline, slant));
                 if (bold) { // BTA's font shader smears bold glyphs one texel to the right
                     out.add(new Glyph(new double[] {x + g[1] + 0.5, x + g[2] + 0.5}, new double[] {g[3], g[4]},
-                            new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, null));
+                            new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, null, slant));
+                }
+                if (white != null) {
+                    double[] across = {x + g[1] - 1, x + g[1] + quadW + 2};
+                    double[] full = {0, 16};
+                    // underline: a unit below the glyph; strikethrough: the unit above its middle (BTA's font shader)
+                    if (underline) out.add(new Glyph(across, new double[] {g[4], g[4] + 1}, full, full, white, rgb, null, slant));
+                    if (strike) out.add(new Glyph(across, new double[] {g[3] + quadH / 4 - 1, g[3] + quadH / 4}, full, full, white, rgb, null, slant));
                 }
             }
             x += g[0] + (bold ? 1 : 0);

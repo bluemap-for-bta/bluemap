@@ -357,7 +357,7 @@ public class BtaBlockEntityRules {
                         // behind the glyph, in a quarter of its colour (BTA's font shader)
                         JsonArray vertices = new JsonArray();
                         for (int[] corner : mesh) {
-                            double x = o.x()[corner[0]], y = o.y()[corner[1]];
+                            double y = o.y()[corner[1]], x = o.x()[corner[0]] + g.shift(y);
                             JsonArray v = new JsonArray();
                             for (int k = 0; k < 3; k++) v.add((float) ((m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] - n[k] / nl * 0.0005) * 16));
                             v.add((float) o.u()[corner[0]]);
@@ -374,7 +374,7 @@ public class BtaBlockEntityRules {
                     }
                     JsonArray vertices = new JsonArray();
                     for (int[] corner : mesh) {
-                        double x = g.x()[corner[0]], y = g.y()[corner[1]];
+                        double y = g.y()[corner[1]], x = g.x()[corner[0]] + g.shift(y);
                         JsonArray v = new JsonArray();
                         for (int k = 0; k < 3; k++) v.add((float) ((m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2]) * 16));
                         v.add((float) g.u()[corner[0]]);

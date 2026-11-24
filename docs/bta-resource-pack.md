@@ -223,8 +223,10 @@ highest-priority pack that has one:
 Per character code: the advance, then (if it has a glyph) the glyph rectangle relative to the pen (`x0 x1 y0 y1`,
 font units, y down), its texture coordinates (`u0 u1 v0 v1`, 0-16) and the page, then (if present) the same eight
 values for its outline on `outlinePage`. Layout follows BTA: `§0`-`§f` chat colours, `§<rrggbb>`, `§l` bold
-(advance + 1, glyph drawn twice half a unit apart), `§p` outline, `§r` reset, `§+`/`§-` push/pop; other styles
-(italic, underline, strikethrough, obfuscated) are drawn plain for now.
+(advance + 1, glyph drawn twice half a unit apart), `§p` outline, `§o` italic (BTA's shader quad, twice the glyph
+plus 1 unit before and 2 after, leans from +1 unit at its top to -1 at its bottom), `§n` underline (the unit below
+the glyph) and `§m` strikethrough (the unit above its middle), both across the shader quad in the glyph's colour on
+the `white` texture, `§r` reset, `§+`/`§-` push/pop; obfuscated (`§k`) is drawn plain.
 
 Outlines are baked by the export as BTA's font shader draws them: each glyph's pixels grown by 2 texels in every
 direction (5x5), each glyph in its own slot of one texture; the map draws that quad (1 font unit larger on each side)
