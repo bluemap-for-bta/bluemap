@@ -13,6 +13,12 @@
               @update="mapViewer.uniforms.ambientLight.value = $event; $bluemap.mapViewer.redraw()">{{$t('lighting.ambientLight')}}</Slider>
     </Group>
 
+    <Group :title="$t('slice.title')">
+      <Slider :value="Math.min(mapViewer.uniforms.sliceY.value, 256)" :min="0" :max="256" :step="1"
+              :formatter="v => v >= 256 ? $t('slice.off') : v"
+              @update="mapViewer.uniforms.sliceY.value = $event >= 256 ? 10000 : $event; $bluemap.mapViewer.redraw()">{{$t('slice.height')}}</Slider>
+    </Group>
+
     <Group :title="$t('resolution.title')">
       <SimpleButton v-for="stage of qualityStages" :key="stage.name"
                     :active="mapViewer.superSampling === stage.value"

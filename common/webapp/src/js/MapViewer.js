@@ -63,6 +63,8 @@ export class MapViewer {
 				skyColor: { value: new Color(0.5, 0.5, 1) },
 				voidColor: { value: new Color(0, 0, 0) },
 				chunkBorders: { value: false },
+				// BlueMap for BTA (prototype): hires geometry above this height is hidden; 10000 = off
+				sliceY: { value: 10000 },
 				hiresTileMap: {
 					value: {
 						map: null,
