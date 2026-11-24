@@ -58,6 +58,13 @@ varying vec3 vPosition;
 varying vec3 vWorldPosition;
 varying float vDistance;
 
+// BlueMap for BTA: BTA's brightness ramp (WorldTypeOverworld.createLightRamp) instead of a straight line from the
+// ambient light to full brightness; the map's ambient light takes the place of BTA's minimum (0.05, nether 0.15)
+float lightRamp(float light, float minLight) {
+	float f = 1.0 - clamp(light, 0.0, 15.0) / 15.0;
+	return (1.0 - f) / (f * 3.0 + 1.0) * (1.0 - minLight) + minLight;
+}
+
 float metaToHeight(vec4 meta) {
 	float heightUnsigned = meta.g * 65280.0 + meta.b * 255.0;
 	if (heightUnsigned >= 32768.0) {
@@ -128,7 +135,7 @@ void main() {
 	
 	float blockLight = metaToLight(meta);
 	float light = mix(blockLight, 15.0, sunlightStrength);
-	color.rgb *= mix(ambientLight, 1.0, light / 15.0);
+	color.rgb *= lightRamp(light, ambientLight);
 
 	if (chunkBorders) {
 		vec4 lineColour = vec4(1.0, 0.0, 1.0, 0.4);
