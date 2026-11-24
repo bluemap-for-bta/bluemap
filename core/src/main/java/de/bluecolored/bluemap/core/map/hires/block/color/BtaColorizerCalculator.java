@@ -119,6 +119,21 @@ public class BtaColorizerCalculator implements BlockColorCalculator {
         return target;
     }
 
+    /**
+     * The colour map's colour at a fixed climate in the block's world's current season (BTA colours items such as
+     * grass and leaves this way: temperature 1.0, humidity 0.7, no noise).
+     */
+    public Color getColorAt(BlockAccess blockAccess, double temperature, double humidity, Color target) {
+        Block block = unwrap(blockAccess);
+        BtaColorSeason season = block != null && block.getWorld() instanceof BtaWorld world ? world.getColorSeason() : null;
+        if (season == null) season = BtaColorSeason.of(Key.minecraft("overworld"));
+        if (colorizer.equals(WATER) && season.retro()) return target.set(0xFFFFFFFF, true);
+        ColorMap map = colorMap(season);
+        if (map == null) return target.set(FALLBACK);
+        map.getColor(temperature, humidity, FALLBACK, target);
+        return target;
+    }
+
     @Nullable ColorMap colorMap(BtaColorSeason season) {
         ColorMap map = colorMaps.computeIfAbsent(season, s -> {
             for (String file : s.colorMapFiles()) {

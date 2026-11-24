@@ -74,6 +74,10 @@ public class ResourceModelRenderer implements BlockRenderer {
     private final VectorM2f[] rawUvs = new VectorM2f[4];
     private final VectorM2f[] uvs = new VectorM2f[4];
     private final Color tintColor = new Color();
+    // BlueMap for BTA: per-quad colour maps (see Quad.getColorizer)
+    private final java.util.Map<String, de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator> colorizerCalculators = new java.util.HashMap<>();
+    private final Color colorizerColor = new Color();
+    private final ResourcePack resourcePack;
     private final Color mapColor = new Color();
 
     private BlockNeighborhood block;
@@ -84,6 +88,7 @@ public class ResourceModelRenderer implements BlockRenderer {
     private float blockColorOpacity;
 
     public ResourceModelRenderer(ResourcePack resourcePack, TextureGallery textureGallery, RenderSettings renderSettings) {
+        this.resourcePack = resourcePack;
         this.modelProvider = resourcePack.getModels()::get;
         this.textureProvider = resourcePack.getTextures()::get;
         this.textureVariableProvider = key -> this.modelResource.getTextures().get(key);
@@ -261,7 +266,15 @@ public class ResourceModelRenderer implements BlockRenderer {
                 v[3][3] / 16f, v[3][4] / 16f
         );
 
-        if (quad.getTintindex() >= 0) {
+        if (quad.getColorizer() != null) {
+            // BlueMap for BTA: a fixed-climate colour in the current season (held grass, leaves, ...)
+            float[] climate = quad.getClimate();
+            colorizerCalculators.computeIfAbsent(quad.getColorizer(),
+                    name -> new de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator(resourcePack, name, null))
+                    .getColorAt(block, climate != null && climate.length == 2 ? climate[0] : 1.0, climate != null && climate.length == 2 ? climate[1] : 0.7, colorizerColor);
+            tileModel.setColor(face1, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());
+            tileModel.setColor(face2, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());
+        } else if (quad.getTintindex() >= 0) {
             if (tintColor.a < 0) {
                 blockColorCalculator.getBlockColor(block, tintColor);
             }

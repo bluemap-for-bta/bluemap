@@ -240,3 +240,7 @@ textures are filtered. `BtaFont`, `BtaFontTest`.
 
 A raw-face quad may have `"color": "#rrggbb"`, multiplied onto its texture (and onto the block colour if it is
 tinted). Used for text and pixel quads. `Quad.getColorR/G/B`, `ResourceModelRenderer.buildModelQuadResource`.
+
+A quad may instead (or as well) have `"colorizer": "<name>"` (and optionally `"climate": [temperature, humidity]`,
+default `[1.0, 0.7]`): it is coloured from that colour map at that fixed climate in the world's current season, as
+BTA colours items such as grass and leaves (held by statues). `BtaColorizerCalculator.getColorAt`.

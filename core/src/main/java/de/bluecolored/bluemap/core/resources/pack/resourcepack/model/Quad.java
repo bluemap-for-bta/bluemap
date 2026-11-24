@@ -61,6 +61,12 @@ public class Quad {
     /** BlueMap for BTA: colour multiplied onto the texture ({@code #rrggbb}, e.g. sign text), or null for white. */
     private @Nullable String color;
     private transient float colorR = 1, colorG = 1, colorB = 1;
+    /**
+     * BlueMap for BTA: coloured from this colour map ({@code minecraft:colormap/<colorizer>/...}) at the fixed
+     * {@code climate} (temperature, humidity; default 1.0, 0.7) in the world's current season, e.g. a held grass item.
+     */
+    private @Nullable String colorizer;
+    private float @Nullable [] climate;
 
     /** Unit normal (right-hand rule over the first three corners); computed by {@link #optimize}. */
     private transient float nx, ny, nz;
@@ -74,6 +80,8 @@ public class Quad {
         this.tintindex = copyFrom.tintindex;
         this.light = copyFrom.light;
         this.color = copyFrom.color;
+        this.colorizer = copyFrom.colorizer;
+        this.climate = copyFrom.climate;
         this.colorR = copyFrom.colorR;
         this.colorG = copyFrom.colorG;
         this.colorB = copyFrom.colorB;
