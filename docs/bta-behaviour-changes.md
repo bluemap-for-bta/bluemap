@@ -39,6 +39,12 @@ server samples the season every second; when it differs from the one a map was r
 near players still go first). BTA fades between two seasons' colour maps around each change; the map switches once
 instead. A season change while the server was off is caught at the next start. `Plugin.checkColorSeasons`.
 
+## Corner shading
+
+Neighbours shade face corners by their occlusion strength (0-1, `occlusionStrength` block property, see
+[bta-resource-pack.md](bta-resource-pack.md)) instead of all-or-nothing `occluding`; BTA's leaves shade at 0.8.
+Without the property nothing changes.
+
 ## Web app and web server
 
 - **Web app files re-extracted when the bundled web app changes** (`WebFilesManager`, `.webapp-hash`). Upstream only

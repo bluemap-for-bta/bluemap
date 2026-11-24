@@ -37,6 +37,12 @@ public class BlockProperties {
      */
     private String fluid;
 
+    /**
+     * BlueMap for BTA: how strongly this block shades the corners of neighbouring faces (0-1; BTA's leaves: 0.8).
+     * NaN if not set: then 1 if {@link #isOccluding()}, else 0.
+     */
+    private float occlusionStrength = Float.NaN;
+
     public BlockProperties() {
         this.culling = Tristate.UNDEFINED;
         this.occluding = Tristate.UNDEFINED;
@@ -83,6 +89,11 @@ public class BlockProperties {
         return fluid;
     }
 
+    public float getOcclusionStrength() {
+        if (Float.isNaN(occlusionStrength)) return isOccluding() ? 1f : 0f;
+        return occlusionStrength;
+    }
+
     public Builder toBuilder() {
         BlockProperties copy = new BlockProperties(
                 culling,
@@ -92,6 +103,7 @@ public class BlockProperties {
                 cullingIdentical
         );
         copy.fluid = fluid;
+        copy.occlusionStrength = occlusionStrength;
         return copy.new Builder();
     }
 
@@ -131,8 +143,14 @@ public class BlockProperties {
             return this;
         }
 
+        public Builder occlusionStrength(float occlusionStrength) {
+            BlockProperties.this.occlusionStrength = occlusionStrength;
+            return this;
+        }
+
         public Builder from(BlockProperties other) {
             if (other.fluid != null) fluid = other.fluid;
+            if (!Float.isNaN(other.occlusionStrength)) occlusionStrength = other.occlusionStrength;
             culling = other.culling.getOr(culling);
             occluding = other.occluding.getOr(occluding);
             alwaysWaterlogged = other.alwaysWaterlogged.getOr(alwaysWaterlogged);
@@ -180,6 +198,7 @@ public class BlockProperties {
                ", randomOffset=" + randomOffset +
                ", cullingIdentical=" + cullingIdentical +
                ", fluid=" + fluid +
+               ", occlusionStrength=" + occlusionStrength +
                '}';
     }
 

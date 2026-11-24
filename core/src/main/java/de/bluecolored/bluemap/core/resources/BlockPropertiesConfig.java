@@ -67,6 +67,7 @@ public class BlockPropertiesConfig {
                         case "randomOffset" -> bsValueBuilder.randomOffset(json.nextBoolean());
                         case "cullingIdentical" -> bsValueBuilder.cullingIdentical(json.nextBoolean());
                         case "fluid" -> bsValueBuilder.fluid(json.nextString()); // BlueMap for BTA
+                        case "occlusionStrength" -> bsValueBuilder.occlusionStrength((float) json.nextDouble()); // BlueMap for BTA
                         default -> {}
                     }
                 }

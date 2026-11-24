@@ -545,7 +545,8 @@ public class ResourceModelRenderer implements BlockRenderer {
 
     private float testAo(VectorM3f vertex, Direction dir){
         Vector3i dirVec = dir.toVector();
-        int occluding = 0;
+        // BlueMap for BTA: neighbours shade by their occlusion strength (BTA's leaves partly), not all or nothing
+        float occluding = 0;
 
         int x = 0;
         if (vertex.x == 16){
@@ -570,19 +571,19 @@ public class ResourceModelRenderer implements BlockRenderer {
 
 
         if (x * dirVec.getX() + y * dirVec.getY() > 0){
-            if (getRotationRelativeBlock(x, y, 0).getProperties().isOccluding()) occluding++;
+            occluding += getRotationRelativeBlock(x, y, 0).getProperties().getOcclusionStrength();
         }
 
         if (x * dirVec.getX() + z * dirVec.getZ() > 0){
-            if (getRotationRelativeBlock(x, 0, z).getProperties().isOccluding()) occluding++;
+            occluding += getRotationRelativeBlock(x, 0, z).getProperties().getOcclusionStrength();
         }
 
         if (y * dirVec.getY() + z * dirVec.getZ() > 0){
-            if (getRotationRelativeBlock(0, y, z).getProperties().isOccluding()) occluding++;
+            occluding += getRotationRelativeBlock(0, y, z).getProperties().getOcclusionStrength();
         }
 
         if (x * dirVec.getX() + y * dirVec.getY() + z * dirVec.getZ() > 0){
-            if (getRotationRelativeBlock(x, y, z).getProperties().isOccluding()) occluding++;
+            occluding += getRotationRelativeBlock(x, y, z).getProperties().getOcclusionStrength();
         }
 
         if (occluding > 3) occluding = 3;

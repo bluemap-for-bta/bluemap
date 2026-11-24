@@ -120,3 +120,15 @@ instead of being tested one by one; the first variant of a value still wins, as 
 
 The season comes from the live world (`BtaWorld.getColorSeason`, set by the server); without it (CLI), the
 dimension's map is used. `BtaColorizerCalculator`, `BtaColorSeason`.
+
+## Corner shading (`occlusionStrength`)
+
+BTA darkens the corners of a face by averaging how strongly the neighbouring cells shade (its
+`getAmbientOcclusionStrength`: 1 for opaque cubes, 0.8 for leaves with the Tree Shadows video setting on, 0 for glass
+and most non-cubes). `blockProperties.json` accepts `"occlusionStrength": <0-1>` for such partial casters; BlueMap's
+corner test adds the neighbours' strengths instead of counting occluding neighbours. Without it, a block shades with 1
+if it is `occluding`, else 0 (upstream behaviour). `BlockProperties.getOcclusionStrength`, `ResourceModelRenderer.testAo`.
+
+The exporter writes `occluding` and `occlusionStrength` from BTA's strength, and `"ambientocclusion": false` on the
+models of blocks whose faces BTA doesn't shade (light sources, plants, rails, ...; found by rendering the block with
+opaque blocks at its edges and checking whether any corner gets darker).
