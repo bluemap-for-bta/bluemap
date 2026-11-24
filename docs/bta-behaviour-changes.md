@@ -52,6 +52,7 @@ Without the property nothing changes.
   straight line; the map's `ambient-light` is the ramp's minimum (BTA: 0.05, nether 0.15). The day/night blend of
   sun and block light is upstream's. Daylight is unchanged; dim places and night get darker, close to the game.
 
+- **Slice slider (prototype)** (Settings → "Slice (prototype)" → "Hide above Y"): hides hires geometry above a chosen height, to look into enclosed spaces (`sliceY` uniform in `MapViewer`, discard in `HiresFragmentShader`). Low-res tiles aren't cut; caves removed by `remove-caves-below-y` stay removed; not saved in the user settings.
 - **Web app files re-extracted when the bundled web app changes** (`WebFilesManager`, `.webapp-hash`). Upstream only
   extracted them when `index.html` was missing, so upgrades kept the old web app. Edits to shipped files are
   overwritten; other files are kept.
