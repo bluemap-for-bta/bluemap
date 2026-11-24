@@ -132,3 +132,18 @@ if it is `occluding`, else 0 (upstream behaviour). `BlockProperties.getOcclusion
 The exporter writes `occluding` and `occlusionStrength` from BTA's strength, and `"ambientocclusion": false` on the
 models of blocks whose faces BTA doesn't shade (light sources, plants, rails, ...; found by rendering the block with
 opaque blocks at its edges and checking whether any corner gets darker).
+
+## Variant rotation at any angle
+
+A blockstate variant's `x`, `y` and `z` may be any angle, not only multiples of 90 (upstream BlueMap already applied
+them as a rotation matrix; the fork relies on it and tests it). Signs and statues turn in 22.5 degree steps, so the
+exporter writes one model and turns it per meta:
+
+```json
+"meta=1": { "model": "bluemap-bta:extracted/minecraft/block/statue_stone_lower/0", "y": 22.5 }
+```
+
+`y` turns clockwise seen from above, around the block's centre: x' = x cos y - z sin y, z' = x sin y + z cos y
+(block units, centre 0.5). Lighting and face culling of a turned face use the nearest of the six sides. The exporter
+only turns models drawn entirely by a tile entity, when every corner of the turned copy matches the recording within
+1/100 model unit. `BtaVariantRotationTest`.
