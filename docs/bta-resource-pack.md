@@ -147,3 +147,36 @@ exporter writes one model and turns it per meta:
 (block units, centre 0.5). Lighting and face culling of a turned face use the nearest of the six sides. The exporter
 only turns models drawn entirely by a tile entity, when every corner of the turned copy matches the recording within
 1/100 model unit. `BtaVariantRotationTest`.
+
+## Saved tile entity data (`btaBlockEntities.json`)
+
+Some blocks look the way their tile entity's saved data says: a statue's pose, a spawner's mob, a sign's picture.
+The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
+`assets/<ns>/btaBlockEntities.json` names the saved fields that change a block's look:
+
+```json
+{
+  "minecraft:block/statue_stone_lower": {
+    "fields": [{"property": "pose", "path": "Pose", "default": "0", "values": ["0", "1", "2", "3", "4", "5", "6", "7", "8"]}]
+  }
+}
+```
+
+- `property`: the block state property the value becomes (next to `meta`).
+- `path`: where the value is saved: keys separated by dots; `Key[Name=Value]` picks the first compound in the list
+  `Key` whose `Name` is `Value` (e.g. `Armor[Slot=0].id`). Whole numbers are read as decimal text, strings as they
+  are.
+- `default`: used when there is no tile entity, the field is missing, or its value isn't in `values` (the values the
+  export recorded).
+
+The block's blockstate is then a multipart one keyed by `meta` and these properties. A field that only adds to the
+look (a sign picture) is a part of its own; a field that changes it (a statue pose, a spawner mob) has a whole model
+per value:
+
+```json
+{"when": {"meta": "0|16|32", "pose": "3"}, "apply": {"model": "...statue_stone_lower/3"}},
+{"when": {"meta": "0|16|32", "picture": "6"}, "apply": {"model": "...sign_post_planks_oak/6", "y": 22.5}}
+```
+
+Packs higher in the order win per block. Changed tile entity data re-renders the chunk (the render fingerprint counts
+`TileEntities`). `BtaBlockEntityRules`, `BlockStateModelRenderer.renderModel`, `BtaBlockEntityRulesTest`.

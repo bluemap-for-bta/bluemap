@@ -84,6 +84,8 @@ public class BlockStateModelRenderer {
 
         // BlueMap for BTA: blocks whose look depends on their neighbours pick their model by those neighbours
         blockState = resourcePack.getBtaNeighbourRules().resolve(block, blockState);
+        // BlueMap for BTA: blocks whose look depends on their tile entity's saved data (statue pose, spawner mob, ...)
+        blockState = resourcePack.getBtaBlockEntityRules().resolve(block, blockState);
 
         var stateResource = resourcePack.getBlockState(blockState);
         if (stateResource == null) return;

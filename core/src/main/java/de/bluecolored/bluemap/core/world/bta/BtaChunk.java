@@ -47,6 +47,8 @@ public class BtaChunk implements Chunk {
     private final int renderFingerprint;
     // BlueMap for BTA colours: climate per column (index x * 16 + z, as BTA), null if missing
     private final double @Nullable [] temperature, humidity;
+    // BlueMap for BTA block entities: saved tile entity data by position (see BtaBlockEntityRules), null if none
+    private final java.util.@Nullable Map<Long, BtaCompound> tileEntities;
 
     BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
         this.registry = registry;
@@ -73,6 +75,22 @@ public class BtaChunk implements Chunk {
         this.renderFingerprint = BtaRenderFingerprint.of(level);
         this.temperature = climateOrNull(level.getDoubleArray("TemperatureMap"));
         this.humidity = climateOrNull(level.getDoubleArray("HumidityMap"));
+        java.util.Map<Long, BtaCompound> tileEntities = null;
+        for (BtaCompound te : level.getCompoundList("TileEntities")) {
+            if (!te.contains("x") || !te.contains("y") || !te.contains("z")) continue;
+            if (tileEntities == null) tileEntities = new java.util.HashMap<>();
+            tileEntities.put(position(te.getInt("x", 0), te.getInt("y", 0), te.getInt("z", 0)), te);
+        }
+        this.tileEntities = tileEntities;
+    }
+
+    private static long position(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | ((long) y & 0xFFF);
+    }
+
+    @Override
+    public @Nullable BtaCompound getBtaTileEntity(int x, int y, int z) {
+        return tileEntities == null ? null : tileEntities.get(position(x, y, z));
     }
 
     private static double @Nullable [] climateOrNull(double @Nullable [] values) {

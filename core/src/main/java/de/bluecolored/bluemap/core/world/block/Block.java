@@ -96,6 +96,11 @@ public class Block implements BlockAccess {
     }
 
     @Override
+    public de.bluecolored.bluemap.core.world.bta.nbt.@Nullable BtaCompound getBtaTileEntity() {
+        return getChunk().getBtaTileEntity(x, y, z);
+    }
+
+    @Override
     public @Nullable BlockEntity getBlockEntity() {
         if (!isBlockEntitySet) {
             blockEntity = getChunk().getBlockEntity(x, y, z);

@@ -121,6 +121,11 @@ public class ExtendedBlock implements BlockAccess {
     }
 
     @Override
+    public de.bluecolored.bluemap.core.world.bta.nbt.@Nullable BtaCompound getBtaTileEntity() {
+        return blockAccess.getBtaTileEntity();
+    }
+
+    @Override
     public boolean hasOceanFloorY() {
         return blockAccess.hasOceanFloorY();
     }

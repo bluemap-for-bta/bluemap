@@ -44,6 +44,11 @@ public class BtaCompound {
         this.values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
     }
 
+    /** A compound with these values (nested compounds as BtaCompound, lists as List); for tests. */
+    public static BtaCompound of(Map<String, Object> values) {
+        return new BtaCompound(values);
+    }
+
     public boolean contains(String key) {
         return values.containsKey(key);
     }

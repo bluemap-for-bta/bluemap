@@ -30,6 +30,7 @@ import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculator;
 import de.bluecolored.bluemap.core.resources.BlockColorsConfig;
 import de.bluecolored.bluemap.core.resources.BlockPropertiesConfig;
+import de.bluecolored.bluemap.core.resources.BtaBlockEntityRules;
 import de.bluecolored.bluemap.core.resources.BtaNeighbourRules;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
@@ -87,6 +88,7 @@ public class ResourcePack extends Pack {
     private final BlockColorsConfig blockColorsConfig;
     private final BlockPropertiesConfig blockPropertiesConfig;
     @Getter private final BtaNeighbourRules btaNeighbourRules; // BlueMap for BTA
+    @Getter private final BtaBlockEntityRules btaBlockEntityRules; // BlueMap for BTA
 
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockState> blockStateCache;
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockProperties> blockPropertiesCache;
@@ -106,6 +108,7 @@ public class ResourcePack extends Pack {
         this.blockColorsConfig = new BlockColorsConfig();
         this.blockPropertiesConfig = new BlockPropertiesConfig();
         this.btaNeighbourRules = new BtaNeighbourRules();
+        this.btaBlockEntityRules = new BtaBlockEntityRules();
 
         this.blockStateCache = Caches.build(this::loadBlockState);
         this.blockPropertiesCache = Caches.build(this::loadBlockProperties);
@@ -307,6 +310,22 @@ public class ResourcePack extends Pack {
                                     .forEach(file -> {
                                         try {
                                             btaNeighbourRules.load(file);
+                                        } catch (Exception ex) {
+                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
+                                        }
+                                    });
+                        }
+                    }, BlueMap.THREAD_POOL),
+
+                    // BlueMap for BTA: load block entity rules (blocks whose look depends on their saved tile entity data)
+                    CompletableFuture.runAsync(() -> {
+                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
+                            namespaces
+                                    .map(path -> path.resolve("btaBlockEntities.json"))
+                                    .filter(Files::isRegularFile)
+                                    .forEach(file -> {
+                                        try {
+                                            btaBlockEntityRules.load(file);
                                         } catch (Exception ex) {
                                             Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
                                         }
