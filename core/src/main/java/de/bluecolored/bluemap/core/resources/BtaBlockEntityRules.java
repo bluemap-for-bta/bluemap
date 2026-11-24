@@ -250,7 +250,6 @@ public class BtaBlockEntityRules {
             double len = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             if (len == 0) return;
             for (int k = 0; k < 3; k++) o[k] += n[k] / len * 0.002;
-            boolean uFlip = c[0][3] > c[1][3] || c[0][3] > c[2][3], vFlip = c[0][4] > c[2][4];
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; ) {
                     int index = pixels[y * width + x];
