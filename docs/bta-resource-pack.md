@@ -168,6 +168,9 @@ The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
   are.
 - `default`: used when there is no tile entity, the field is missing, or its value isn't in `values` (the values the
   export recorded).
+- Several paths joined with `+` (`"PlantedId+PlantedData"`, `"item.id+item.Damage"`) make one value, the parts
+  joined with `/` (a missing later part counts as 0). A joined value the export didn't record falls back to the first
+  part with the others 0 (a tool's durability damage doesn't change its look), then to the default.
 
 The block's blockstate is then a multipart one keyed by `meta` and these properties. A field that only adds to the
 look (a sign picture) is a part of its own; a field that changes it (a statue pose, a spawner mob) has a whole model

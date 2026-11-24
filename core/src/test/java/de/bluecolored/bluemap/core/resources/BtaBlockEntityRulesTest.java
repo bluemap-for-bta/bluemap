@@ -119,4 +119,18 @@ class BtaBlockEntityRulesTest {
         return quads.size();
     }
 
+    @Test
+    void compositeFieldsJoinAndFallBack() {
+        BtaBlockEntityRules.Rule rule = BtaBlockEntityRules.Rule.parse(JsonParser.parseString("""
+                {"fields": [{"property": "item", "path": "item.id+item.Damage", "default": "none", "values": ["16547/0", "351/8"]}]}
+                """).getAsJsonObject());
+        BlockState mesh = new BlockState(Key.parse("minecraft:block/mesh_gold"), Map.of("meta", "0"));
+        assertEquals("351/8", rule.resolve(BtaCompound.of(Map.of("item", BtaCompound.of(Map.of("id", (short) 351, "Damage", (short) 8)))), mesh).getProperties().get("item"));
+        assertEquals("16547/0", rule.resolve(BtaCompound.of(Map.of("item", BtaCompound.of(Map.of("id", (short) 16547, "Damage", (short) 12)))), mesh).getProperties().get("item"),
+                "a damage value without its own look falls back to damage 0");
+        assertEquals("16547/0", rule.resolve(BtaCompound.of(Map.of("item", BtaCompound.of(Map.of("id", (short) 16547)))), mesh).getProperties().get("item"),
+                "a missing later part counts as 0");
+        assertEquals("none", rule.resolve(BtaCompound.of(Map.of()), mesh).getProperties().get("item"));
+    }
+
 }

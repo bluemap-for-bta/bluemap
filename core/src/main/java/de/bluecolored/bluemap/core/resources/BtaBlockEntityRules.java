@@ -88,7 +88,35 @@ public class BtaBlockEntityRules {
         return rule.resolve(block.getBtaTileEntity(), state);
     }
 
-    record Field(String property, String[] path, String defaultValue, Set<String> values) {}
+    /**
+     * A saved field; {@code paths}: one path, or several ({@code "A+B"} in the file) whose values are joined with
+     * {@code /} (e.g. a block id and its data); a later part that is missing counts as 0.
+     */
+    record Field(String property, String[][] paths, String defaultValue, Set<String> values) {
+
+        @Nullable String read(BtaCompound tileEntity) {
+            String first = Rule.value(tileEntity, paths[0]);
+            if (first == null || paths.length == 1) return first;
+            StringBuilder value = new StringBuilder(first);
+            for (int i = 1; i < paths.length; i++) {
+                String part = Rule.value(tileEntity, paths[i]);
+                value.append('/').append(part == null ? "0" : part);
+            }
+            return value.toString();
+        }
+
+        /** The value to use: the saved one if recorded, else (joined values) the first part with the others 0, else the default. */
+        String pick(@Nullable String value) {
+            if (value == null) return defaultValue;
+            if (values.contains(value)) return value;
+            int slash = value.indexOf('/');
+            if (slash > 0) {
+                String zeros = value.substring(0, slash) + "/0".repeat(paths.length - 1);
+                if (values.contains(zeros)) return zeros;
+            }
+            return defaultValue;
+        }
+    }
 
     /** Adds the models the block's saved data attaches (see {@link Attachment}, {@link TextAttachment}). */
     public void addAttachments(BlockAccess block, BlockState resolvedState, ResourcePack pack, java.util.function.Consumer<Variant> out) {
@@ -529,8 +557,8 @@ public class BtaBlockEntityRules {
             StringBuilder key = new StringBuilder(state.toString());
             String[] values = new String[fields.length];
             for (int i = 0; i < fields.length; i++) {
-                String value = tileEntity == null ? null : value(tileEntity, fields[i].path());
-                values[i] = value != null && fields[i].values().contains(value) ? value : fields[i].defaultValue();
+                String value = tileEntity == null ? null : fields[i].read(tileEntity);
+                values[i] = fields[i].pick(value);
                 key.append('|').append(values[i]);
             }
             return states.computeIfAbsent(key.toString(), k -> {
@@ -578,7 +606,10 @@ public class BtaBlockEntityRules {
                 JsonObject f = element.getAsJsonObject();
                 Set<String> values = new HashSet<>();
                 for (JsonElement v : f.getAsJsonArray("values")) values.add(v.getAsString());
-                fields.add(new Field(f.get("property").getAsString(), splitPath(f.get("path").getAsString()),
+                String[] parts = f.get("path").getAsString().split("\\+");
+                String[][] paths = new String[parts.length][];
+                for (int p = 0; p < parts.length; p++) paths[p] = splitPath(parts[p]);
+                fields.add(new Field(f.get("property").getAsString(), paths,
                         f.get("default").getAsString(), values));
             }
             List<Attachment> attachments = new ArrayList<>();
