@@ -31,6 +31,7 @@ import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculator;
 import de.bluecolored.bluemap.core.resources.BlockColorsConfig;
 import de.bluecolored.bluemap.core.resources.BlockPropertiesConfig;
 import de.bluecolored.bluemap.core.resources.BtaBlockEntityRules;
+import de.bluecolored.bluemap.core.resources.BtaFont;
 import de.bluecolored.bluemap.core.resources.BtaNeighbourRules;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
@@ -89,6 +90,7 @@ public class ResourcePack extends Pack {
     private final BlockPropertiesConfig blockPropertiesConfig;
     @Getter private final BtaNeighbourRules btaNeighbourRules; // BlueMap for BTA
     @Getter private final BtaBlockEntityRules btaBlockEntityRules; // BlueMap for BTA
+    @Getter private final BtaFont btaFont = new BtaFont(); // BlueMap for BTA
 
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockState> blockStateCache;
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockProperties> blockPropertiesCache;
@@ -331,6 +333,22 @@ public class ResourcePack extends Pack {
                                         }
                                     });
                         }
+                    }, BlueMap.THREAD_POOL),
+
+                    // BlueMap for BTA: the game's font (text on signs)
+                    CompletableFuture.runAsync(() -> {
+                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
+                            namespaces
+                                    .map(path -> path.resolve("btaFont.json"))
+                                    .filter(Files::isRegularFile)
+                                    .forEach(file -> {
+                                        try {
+                                            btaFont.load(file);
+                                        } catch (Exception ex) {
+                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
+                                        }
+                                    });
+                        }
                     }, BlueMap.THREAD_POOL)
 
             ).join();
@@ -388,6 +406,9 @@ public class ResourcePack extends Pack {
                 }
             }
         }
+        // BlueMap for BTA: font pages are used by text the map builds at render time
+        usedTextures.addAll(btaFont.getPages());
+        usedTextures.addAll(btaBlockEntityRules.getUsedTextures());
         for (ResourcePackExtension extension : extensions.values()) {
             usedTextures.addAll(extension.collectUsedTextureKeys());
         }

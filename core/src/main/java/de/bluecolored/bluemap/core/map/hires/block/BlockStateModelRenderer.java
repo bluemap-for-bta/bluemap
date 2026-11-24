@@ -93,6 +93,8 @@ public class BlockStateModelRenderer {
         float blockColorOpacity = 0;
         variants.clear();
         stateResource.forEach(blockState, block.getX(), block.getY(), block.getZ(), addVariant);
+        // BlueMap for BTA: models attached by saved data (an item in a statue's hand)
+        resourcePack.getBtaBlockEntityRules().addAttachments(block, blockState, resourcePack, addVariant);
 
         //noinspection ForLoopReplaceableByForEach
         for (int i = 0; i < variants.size(); i++) {

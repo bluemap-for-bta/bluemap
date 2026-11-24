@@ -28,7 +28,11 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
 import de.bluecolored.bluemap.core.util.Key;
+import de.bluecolored.bluemap.core.util.math.MatrixM4f;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.block.BlockAccess;
 import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
@@ -80,19 +84,418 @@ public class BtaBlockEntityRules {
     public BlockState resolve(BlockAccess block, BlockState state) {
         if (rules.isEmpty()) return state;
         Rule rule = rules.get(state.getId());
-        if (rule == null) return state;
+        if (rule == null || rule.fields.length == 0) return state;
         return rule.resolve(block.getBtaTileEntity(), state);
     }
 
     record Field(String property, String[] path, String defaultValue, Set<String> values) {}
 
+    /** Adds the models the block's saved data attaches (see {@link Attachment}, {@link TextAttachment}). */
+    public void addAttachments(BlockAccess block, BlockState resolvedState, ResourcePack pack, java.util.function.Consumer<Variant> out) {
+        if (rules.isEmpty()) return;
+        Rule rule = rules.get(resolvedState.getId());
+        if (rule == null || (rule.attachments.length == 0 && rule.texts.length == 0 && rule.pixels.length == 0)) return;
+        BtaCompound tileEntity = block.getBtaTileEntity();
+        if (tileEntity == null) return;
+        for (Attachment attachment : rule.attachments) {
+            Variant variant = attachment.variant(tileEntity, resolvedState);
+            if (variant != null) out.accept(variant);
+        }
+        for (TextAttachment text : rule.texts) {
+            Variant variant = text.variant(tileEntity, resolvedState, pack);
+            if (variant != null) out.accept(variant);
+        }
+        for (PixelsAttachment pixels : rule.pixels) {
+            Variant variant = pixels.variant(tileEntity, pack);
+            if (variant != null) out.accept(variant);
+        }
+    }
+
+    /** Textures the rules draw with (pixel images use a plain white one): kept when the pack's textures are filtered. */
+    public Set<Key> getUsedTextures() {
+        Set<Key> used = new HashSet<>();
+        for (Rule rule : rules.values()) for (PixelsAttachment p : rule.pixels) used.add(p.texture);
+        return used;
+    }
+
+    /** A model built at render time (text, pixels), prepared like the pack's models. */
+    static Variant dynamicVariant(JsonArray quads, ResourcePack pack) {
+        JsonObject modelJson = new JsonObject();
+        modelJson.add("textures", new JsonObject());
+        modelJson.addProperty("ambientocclusion", false);
+        modelJson.add("quads", quads);
+        Model model = de.bluecolored.bluemap.core.resources.adapter.ResourcesGson.INSTANCE.fromJson(modelJson, Model.class);
+        model.optimize(pack.getTextures());
+        model.applyParent(pack.getModels());
+        model.calculateProperties(pack.getTextures());
+        ResourcePath<Model> path = new ResourcePath<>("bluemap-bta", "dynamic");
+        path.setResource(model);
+        return new Variant(path, 0, 0, 0);
+    }
+
+    /**
+     * A pixel image saved with the block (a flag's pattern: {@code bits} per pixel, packed low bits first), drawn on
+     * the surfaces of its look: each surface is a recorded quad with texture coordinates 0-1 over the image; pixels
+     * are drawn as coloured quads just in front of it (runs of equal pixels in a row joined). Palette index 0 draws
+     * nothing; index i takes the item in slot i-1 of {@code paletteList}: if it is {@code paletteItem}, the colour is
+     * {@code colors[<its damage>]}, else nothing. Surfaces by the value at {@code switchPath} (the flag's mirroring).
+     */
+    static final class PixelsAttachment {
+        final String[] path, paletteList, switchPath;
+        final String slotKey, idKey, damageKey, switchDefault;
+        final int width, height, bits, paletteItem;
+        final int[] colors;
+        final Key texture;
+        final Map<String, List<double[][]>> surfaces;
+        private final Map<String, Variant> cache = new ConcurrentHashMap<>();
+
+        PixelsAttachment(JsonObject json) {
+            path = splitPath(json.get("path").getAsString());
+            width = json.get("width").getAsInt();
+            height = json.get("height").getAsInt();
+            bits = json.get("bits").getAsInt();
+            paletteList = splitPath(json.get("paletteList").getAsString());
+            slotKey = json.get("paletteSlotKey").getAsString();
+            idKey = json.get("paletteIdKey").getAsString();
+            damageKey = json.get("paletteDamageKey").getAsString();
+            paletteItem = json.get("paletteItem").getAsInt();
+            colors = TextAttachment.hexColors(json.getAsJsonArray("colors"));
+            texture = Key.parse(json.get("texture").getAsString());
+            switchPath = splitPath(json.get("switchPath").getAsString());
+            switchDefault = json.get("switchDefault").getAsString();
+            surfaces = new HashMap<>();
+            for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("surfaces").entrySet()) {
+                List<double[][]> list = new ArrayList<>();
+                for (JsonElement s : e.getValue().getAsJsonArray()) {
+                    JsonArray corners = s.getAsJsonObject().getAsJsonArray("corners");
+                    double[][] c = new double[4][5];
+                    for (int i = 0; i < 4; i++) for (int k = 0; k < 5; k++) c[i][k] = corners.get(i).getAsJsonArray().get(k).getAsDouble();
+                    list.add(c);
+                }
+                surfaces.put(e.getKey(), list);
+            }
+        }
+
+        @Nullable Variant variant(BtaCompound tileEntity, ResourcePack pack) {
+            Object raw = tileEntity.get(path[path.length - 1]);
+            if (!(raw instanceof byte[] packed)) return null;
+            int perByte = 8 / bits, mask = (1 << bits) - 1;
+            if (packed.length * perByte < width * height) return null;
+            int[] palette = new int[1 << bits];
+            Arrays.fill(palette, -1);
+            for (BtaCompound item : tileEntity.getCompoundList(paletteList[0])) {
+                int slot = item.getInt(slotKey, -1);
+                if (slot < 0 || slot + 1 >= palette.length) continue;
+                if (item.getInt(idKey, -1) != paletteItem) continue;
+                palette[slot + 1] = colors[item.getInt(damageKey, 0) & 15];
+            }
+            String switchValue = Rule.value(tileEntity, switchPath);
+            List<double[][]> faces = surfaces.get(switchValue != null ? switchValue : switchDefault);
+            if (faces == null) return null;
+            String key = (switchValue != null ? switchValue : switchDefault) + "|" + Arrays.toString(palette) + "|" + Arrays.hashCode(packed) + "|" + packed.length;
+            Variant cached = cache.get(key);
+            if (cached != null) return cached;
+            if (cache.size() > 4096) cache.clear();
+            int[] pixels = new int[width * height];
+            for (int i = 0; i < pixels.length; i++) pixels[i] = (packed[i / perByte] >> ((i % perByte) * bits)) & mask;
+            JsonArray quads = new JsonArray();
+            for (double[][] face : faces) addFace(quads, face, pixels, palette);
+            Variant variant = quads.isEmpty() ? null : dynamicVariant(quads, pack);
+            if (variant != null) cache.put(key, variant);
+            return variant;
+        }
+
+        private void addFace(JsonArray quads, double[][] c, int[] pixels, int[] palette) {
+            // the surface as position = o + u * du + v * dv (an affine map of its texture coordinates)
+            double[] o = new double[3], du = new double[3], dv = new double[3];
+            double[][] m = {{c[0][3], c[0][4], 1}, {c[1][3], c[1][4], 1}, {c[2][3], c[2][4], 1}};
+            for (int k = 0; k < 3; k++) {
+                double[] x = solve3(m, new double[] {c[0][k], c[1][k], c[2][k]});
+                if (x == null) return;
+                du[k] = x[0];
+                dv[k] = x[1];
+                o[k] = x[2];
+            }
+            // just in front of the surface (on the side its corners face), so it isn't hidden by it
+            double[] e1 = sub(c[1], c[0]), e2 = sub(c[2], c[0]);
+            double[] n = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+            double len = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (len == 0) return;
+            for (int k = 0; k < 3; k++) o[k] += n[k] / len * 0.002;
+            boolean uFlip = c[0][3] > c[1][3] || c[0][3] > c[2][3], vFlip = c[0][4] > c[2][4];
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; ) {
+                    int index = pixels[y * width + x];
+                    int end = x + 1;
+                    while (end < width && pixels[y * width + end] == index) end++;
+                    if (index > 0 && palette[index] >= 0) {
+                        double u0 = (double) x / width, u1 = (double) end / width, v0 = (double) y / height, v1 = (double) (y + 1) / height;
+                        JsonArray vertices = new JsonArray();
+                        for (int corner = 0; corner < 4; corner++) {
+                            // the same corner of the pixel run as the surface's corner (keeps the facing)
+                            double cu = c[corner][3] > 0.5 ? u1 : u0, cv = c[corner][4] > 0.5 ? v1 : v0;
+                            JsonArray v = new JsonArray();
+                            for (int k = 0; k < 3; k++) v.add((float) ((o[k] + cu * du[k] + cv * dv[k]) * 16));
+                            v.add(0f);
+                            v.add(0f);
+                            vertices.add(v);
+                        }
+                        JsonObject quad = new JsonObject();
+                        quad.add("vertices", vertices);
+                        quad.addProperty("texture", texture.getFormatted());
+                        quad.addProperty("color", String.format("#%06x", palette[index] & 0xFFFFFF));
+                        quads.add(quad);
+                    }
+                    x = end;
+                }
+            }
+        }
+
+        /** Tests: the quads for the first surface of the default switch value. */
+        void addFaceForTest(JsonArray quads, int[] pixels, int[] palette) {
+            addFace(quads, surfaces.get(switchDefault).get(0), pixels, palette);
+        }
+
+        private static double[] sub(double[] a, double[] b) {
+            return new double[] {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+        }
+
+        private static double @Nullable [] solve3(double[][] m0, double[] b0) {
+            double[][] a = new double[3][4];
+            for (int i = 0; i < 3; i++) {
+                System.arraycopy(m0[i], 0, a[i], 0, 3);
+                a[i][3] = b0[i];
+            }
+            for (int col = 0; col < 3; col++) {
+                int pivot = col;
+                for (int r = col + 1; r < 3; r++) if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) pivot = r;
+                if (Math.abs(a[pivot][col]) < 1e-12) return null;
+                double[] t = a[col]; a[col] = a[pivot]; a[pivot] = t;
+                for (int r = 0; r < 3; r++) {
+                    if (r == col) continue;
+                    double f = a[r][col] / a[col][col];
+                    for (int k = col; k < 4; k++) a[r][k] -= f * a[col][k];
+                }
+            }
+            return new double[] {a[0][3] / a[0][0], a[1][3] / a[1][1], a[2][3] / a[2][2]};
+        }
+    }
+
+    /**
+     * Saved text drawn on the block (sign text): each line laid out with BTA's font and rules ({@link BtaFont}),
+     * centred, and placed by the line's map from font units to block units (row-major 3x3: x, y, translation per
+     * output coordinate), the first of {@code transforms} whose {@code when} matches. The colour is
+     * {@code colors[<saved colour index>]}, or {@code glowColors[..]} (and full light) when the glow key is set.
+     * Built as a model per distinct text and placement, kept in a small cache.
+     */
+    static final class TextAttachment {
+        final String[] lines;
+        final String[] colorPath, glowPath;
+        final int[] colors, glowColors;
+        final List<Map<String, Set<String>>> whens;
+        final List<double[][]> lineMaps;
+        private final Map<String, Variant> cache = new ConcurrentHashMap<>();
+
+        TextAttachment(String[] lines, String[] colorPath, String[] glowPath, int[] colors, int[] glowColors,
+                       List<Map<String, Set<String>>> whens, List<double[][]> lineMaps) {
+            this.lines = lines;
+            this.colorPath = colorPath;
+            this.glowPath = glowPath;
+            this.colors = colors;
+            this.glowColors = glowColors;
+            this.whens = whens;
+            this.lineMaps = lineMaps;
+        }
+
+        @Nullable Variant variant(BtaCompound tileEntity, BlockState state, ResourcePack pack) {
+            BtaFont font = pack.getBtaFont();
+            if (!font.isLoaded()) return null;
+            String[] text = new String[lines.length];
+            boolean any = false;
+            for (int i = 0; i < lines.length; i++) {
+                text[i] = tileEntity.getString(lines[i]);
+                if (text[i] == null) text[i] = "";
+                any |= !text[i].isEmpty();
+            }
+            if (!any) return null;
+            int transform = Attachment.match(whens, state);
+            if (transform < 0) return null;
+            String colorValue = Rule.value(tileEntity, colorPath);
+            int colorIndex = 15;
+            try {
+                if (colorValue != null) colorIndex = Integer.parseInt(colorValue) & 15;
+            } catch (NumberFormatException ignored) {}
+            String glowValue = Rule.value(tileEntity, glowPath);
+            boolean glow = glowValue != null && !glowValue.equals("0");
+            int rgb = (glow ? glowColors : colors)[colorIndex];
+            String key = transform + "|" + rgb + "|" + glow + "|" + String.join("\n", text);
+            Variant cached = cache.get(key);
+            if (cached != null) return cached;
+            if (cache.size() > 4096) cache.clear();
+            Variant variant = build(text, lineMaps.get(transform), rgb, glow, pack);
+            if (variant != null) cache.put(key, variant);
+            return variant;
+        }
+
+        private static @Nullable Variant build(String[] text, double[][] maps, int rgb, boolean glow, ResourcePack pack) {
+            BtaFont font = pack.getBtaFont();
+            JsonArray quads = new JsonArray();
+            int[][] mesh = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+            for (int line = 0; line < text.length && line < maps.length; line++) {
+                double[] m = maps[line];
+                if (m == null || text[line].isEmpty()) continue;
+                int startX = -(font.width(text[line]) / 2);
+                for (BtaFont.Glyph g : font.layout(text[line], startX, rgb)) {
+                    JsonArray vertices = new JsonArray();
+                    for (int[] corner : mesh) {
+                        double x = g.x()[corner[0]], y = g.y()[corner[1]];
+                        JsonArray v = new JsonArray();
+                        for (int k = 0; k < 3; k++) v.add((float) ((m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2]) * 16));
+                        v.add((float) g.u()[corner[0]]);
+                        v.add((float) g.v()[corner[1]]);
+                        vertices.add(v);
+                    }
+                    JsonObject quad = new JsonObject();
+                    quad.add("vertices", vertices);
+                    quad.addProperty("texture", g.page().getFormatted());
+                    quad.addProperty("color", String.format("#%06x", g.rgb() & 0xFFFFFF));
+                    if (glow) quad.addProperty("light", 15);
+                    quads.add(quad);
+                }
+            }
+            if (quads.isEmpty()) return null;
+            return dynamicVariant(quads, pack);
+        }
+
+        static TextAttachment parse(JsonObject json) {
+            JsonArray linesJson = json.getAsJsonArray("lines");
+            String[] lines = new String[linesJson.size()];
+            for (int i = 0; i < lines.length; i++) lines[i] = linesJson.get(i).getAsString();
+            List<Map<String, Set<String>>> whens = new ArrayList<>();
+            List<double[][]> maps = new ArrayList<>();
+            for (JsonElement element : json.getAsJsonArray("transforms")) {
+                JsonObject t = element.getAsJsonObject();
+                whens.add(Attachment.parseWhen(t.getAsJsonObject("when")));
+                JsonArray lineMaps = t.getAsJsonArray("lines");
+                double[][] m = new double[lineMaps.size()][];
+                for (int i = 0; i < m.length; i++) {
+                    if (lineMaps.get(i).isJsonNull()) continue;
+                    JsonArray a = lineMaps.get(i).getAsJsonArray();
+                    m[i] = new double[9];
+                    for (int k = 0; k < 9; k++) m[i][k] = a.get(k).getAsDouble();
+                }
+                maps.add(m);
+            }
+            return new TextAttachment(lines, splitPath(json.get("colorPath").getAsString()), splitPath(json.get("glowPath").getAsString()),
+                    hexColors(json.getAsJsonArray("colors")), hexColors(json.getAsJsonArray("glowColors")), whens, maps);
+        }
+
+        private static int[] hexColors(JsonArray array) {
+            int[] out = new int[16];
+            for (int i = 0; i < 16 && i < array.size(); i++) out[i] = Integer.parseInt(array.get(i).getAsString().substring(1), 16);
+            return out;
+        }
+    }
+
+    /**
+     * A model placed by a transform, picked by saved data: e.g. the item a statue holds, at its hand. The model is
+     * {@code models[<value at path>/<value at variantPath>]} or else {@code models[<value at path>]}; the transform
+     * is the first of {@code transforms} whose {@code when} matches the block's (resolved) properties ({@code a|b}:
+     * either). {@code matrix}: 4x4, row-major, block units.
+     */
+    static final class Attachment {
+        final String[] path, variantPath;
+        final Map<String, ResourcePath<Model>> models;
+        final List<Map<String, Set<String>>> whens;
+        final List<MatrixM4f> matrices;
+        private final Map<String, Variant> variants = new ConcurrentHashMap<>();
+
+        Attachment(String[] path, String @Nullable [] variantPath, Map<String, ResourcePath<Model>> models,
+                   List<Map<String, Set<String>>> whens, List<MatrixM4f> matrices) {
+            this.path = path;
+            this.variantPath = variantPath;
+            this.models = models;
+            this.whens = whens;
+            this.matrices = matrices;
+        }
+
+        @Nullable Variant variant(BtaCompound tileEntity, BlockState state) {
+            String value = Rule.value(tileEntity, path);
+            if (value == null) return null;
+            String key = value;
+            if (variantPath != null) {
+                String sub = Rule.value(tileEntity, variantPath);
+                if (sub != null && models.containsKey(value + "/" + sub)) key = value + "/" + sub;
+            }
+            if (!models.containsKey(key)) return null;
+            int transform = match(whens, state);
+            if (transform < 0) return null;
+            int t = transform;
+            String modelKey = key;
+            return variants.computeIfAbsent(modelKey + "@" + t, k -> new Variant(models.get(modelKey), matrices.get(t)));
+        }
+
+        /** The first {@code when} the state's properties match, or -1. */
+        static int match(List<Map<String, Set<String>>> whens, BlockState state) {
+            for (int i = 0; i < whens.size(); i++) {
+                boolean match = true;
+                for (Map.Entry<String, Set<String>> condition : whens.get(i).entrySet()) {
+                    String actual = state.getProperties().get(condition.getKey());
+                    if (actual == null || !condition.getValue().contains(actual)) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) return i;
+            }
+            return -1;
+        }
+
+        static Map<String, Set<String>> parseWhen(JsonObject json) {
+            Map<String, Set<String>> when = new HashMap<>();
+            for (Map.Entry<String, JsonElement> c : json.entrySet())
+                when.put(c.getKey(), Set.of(c.getValue().getAsString().split("\\|")));
+            return when;
+        }
+
+        static Attachment parse(JsonObject json) {
+            Map<String, ResourcePath<Model>> models = new HashMap<>();
+            for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("models").entrySet())
+                models.put(e.getKey(), new ResourcePath<>(e.getValue().getAsString()));
+            List<Map<String, Set<String>>> whens = new ArrayList<>();
+            List<MatrixM4f> matrices = new ArrayList<>();
+            for (JsonElement element : json.getAsJsonArray("transforms")) {
+                JsonObject t = element.getAsJsonObject();
+                Map<String, Set<String>> when = parseWhen(t.getAsJsonObject("when"));
+                JsonArray m = t.getAsJsonArray("matrix");
+                float[] f = new float[16];
+                for (int i = 0; i < 16; i++) f[i] = m.get(i).getAsFloat();
+                whens.add(when);
+                matrices.add(new MatrixM4f().set(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11],
+                        f[12], f[13], f[14], f[15]));
+            }
+            return new Attachment(splitPath(json.get("path").getAsString()),
+                    json.has("variantPath") ? splitPath(json.get("variantPath").getAsString()) : null, models, whens, matrices);
+        }
+    }
+
+    static String[] splitPath(String path) {
+        return path.split("\\.(?![^\\[]*\\])");
+    }
+
     public static final class Rule {
 
         private final Field[] fields;
+        private final Attachment[] attachments;
+        private final TextAttachment[] texts;
+        private final PixelsAttachment[] pixels;
         private final Map<String, BlockState> states = new ConcurrentHashMap<>();
 
-        Rule(Field[] fields) {
+        Rule(Field[] fields, Attachment[] attachments, TextAttachment[] texts, PixelsAttachment[] pixels) {
             this.fields = fields;
+            this.attachments = attachments;
+            this.texts = texts;
+            this.pixels = pixels;
         }
 
         BlockState resolve(@Nullable BtaCompound tileEntity, BlockState state) {
@@ -142,16 +545,32 @@ public class BtaBlockEntityRules {
         }
 
         static Rule parse(JsonObject json) {
-            JsonArray fieldsJson = json.getAsJsonArray("fields");
+            JsonArray fieldsJson = json.has("fields") ? json.getAsJsonArray("fields") : new JsonArray();
             List<Field> fields = new ArrayList<>();
             for (JsonElement element : fieldsJson) {
                 JsonObject f = element.getAsJsonObject();
                 Set<String> values = new HashSet<>();
                 for (JsonElement v : f.getAsJsonArray("values")) values.add(v.getAsString());
-                fields.add(new Field(f.get("property").getAsString(), f.get("path").getAsString().split("\\.(?![^\\[]*\\])"),
+                fields.add(new Field(f.get("property").getAsString(), splitPath(f.get("path").getAsString()),
                         f.get("default").getAsString(), values));
             }
-            return new Rule(fields.toArray(Field[]::new));
+            List<Attachment> attachments = new ArrayList<>();
+            List<TextAttachment> texts = new ArrayList<>();
+            List<PixelsAttachment> pixels = new ArrayList<>();
+            if (json.has("attachments")) {
+                for (JsonElement element : json.getAsJsonArray("attachments")) {
+                    JsonObject a = element.getAsJsonObject();
+                    String type = a.has("type") ? a.get("type").getAsString() : "model";
+                    switch (type) {
+                        case "text" -> texts.add(TextAttachment.parse(a));
+                        case "pixels" -> pixels.add(new PixelsAttachment(a));
+                        case "model" -> attachments.add(Attachment.parse(a));
+                        default -> {} // a newer kind: ignored
+                    }
+                }
+            }
+            return new Rule(fields.toArray(Field[]::new), attachments.toArray(Attachment[]::new), texts.toArray(TextAttachment[]::new),
+                    pixels.toArray(PixelsAttachment[]::new));
         }
 
     }

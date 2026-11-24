@@ -1,0 +1,72 @@
+/*
+ * This file is part of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
+ * Copyright (c) contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.core.resources;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class BtaFontTest {
+
+    private static BtaFont font(Path dir) throws Exception {
+        Path file = dir.resolve("btaFont.json");
+        String chat = "\"#000000\",\"#ff0000\"" + ",\"#ffffff\"".repeat(14);
+        Files.writeString(file, "{\"pages\": [\"bluemap-bta:block/te/font/0\"], \"chatColors\": [" + chat + "], \"chars\": {" +
+                "\"65\": [5.5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0], \"32\": [4]}}");
+        BtaFont font = new BtaFont();
+        font.load(file);
+        return font;
+    }
+
+    @Test
+    void widthSkipsCodesAndRoundsUp(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        assertEquals(11, font.width("AA"));
+        assertEquals(15, font.width("A§1A §<ff00ff>"), "5.5 + 5.5 + 4, codes not counted");
+        assertEquals(11, font.width("§lAA"), "bold isn't counted in the width (as BTA)");
+    }
+
+    @Test
+    void layoutAppliesColoursBoldAndReset(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        List<BtaFont.Glyph> glyphs = font.layout("A§1A§rA", -8, 0x020202);
+        assertEquals(3, glyphs.size());
+        assertEquals(0x020202, glyphs.get(0).rgb());
+        assertEquals(0xff0000, glyphs.get(1).rgb());
+        assertEquals(0x020202, glyphs.get(2).rgb());
+        assertEquals(-8 + 5.5, glyphs.get(1).x()[0], 1e-9);
+        List<BtaFont.Glyph> bold = font.layout("§lAA", 0, 0);
+        assertEquals(4, bold.size(), "bold glyphs are drawn twice");
+        assertEquals(6.5, bold.get(2).x()[0], 1e-9, "bold adds 1 to the advance");
+        List<BtaFont.Glyph> hex = font.layout("§<00ff00>A", 0, 0);
+        assertEquals(0x00ff00, hex.get(0).rgb());
+    }
+
+}

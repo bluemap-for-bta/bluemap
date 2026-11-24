@@ -58,6 +58,9 @@ public class Quad {
     private @Nullable Direction cullface;
     private int tintindex = -1;
     private int light = 0;
+    /** BlueMap for BTA: colour multiplied onto the texture ({@code #rrggbb}, e.g. sign text), or null for white. */
+    private @Nullable String color;
+    private transient float colorR = 1, colorG = 1, colorB = 1;
 
     /** Unit normal (right-hand rule over the first three corners); computed by {@link #optimize}. */
     private transient float nx, ny, nz;
@@ -70,6 +73,10 @@ public class Quad {
         this.cullface = copyFrom.cullface;
         this.tintindex = copyFrom.tintindex;
         this.light = copyFrom.light;
+        this.color = copyFrom.color;
+        this.colorR = copyFrom.colorR;
+        this.colorG = copyFrom.colorG;
+        this.colorB = copyFrom.colorB;
         this.nx = copyFrom.nx;
         this.ny = copyFrom.ny;
         this.nz = copyFrom.nz;
@@ -89,6 +96,14 @@ public class Quad {
 
     public void optimize(ResourcePool<Texture> texturePool) {
         this.texture.optimize(texturePool);
+        if (color != null && color.length() == 7 && color.charAt(0) == '#') {
+            try {
+                int rgb = Integer.parseInt(color.substring(1), 16);
+                colorR = (rgb >> 16 & 0xFF) / 255f;
+                colorG = (rgb >> 8 & 0xFF) / 255f;
+                colorB = (rgb & 0xFF) / 255f;
+            } catch (NumberFormatException ignored) {}
+        }
         if (!isValid()) return;
 
         float[] a = vertices[0], b = vertices[1], c = vertices[2];

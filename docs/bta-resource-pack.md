@@ -178,5 +178,55 @@ per value:
 {"when": {"meta": "0|16|32", "picture": "6"}, "apply": {"model": "...sign_post_planks_oak/6", "y": 22.5}}
 ```
 
+A rule may also have `attachments`: things drawn from saved data that aren't a fixed set of looks. Kinds:
+
+- **Model at a transform** (no `type`; a statue's held item): `path` (and optionally `variantPath`) pick the model
+  from `models` (`"<value>/<variant value>"` first, then `"<value>"`); the first of `transforms` whose `when` matches
+  the block's properties gives the placement, a 4x4 row-major `matrix` in block units (any affine transform, e.g.
+  the hand's pose and the block's turn).
+
+  ```json
+  {"path": "HeldItem.id", "variantPath": "HeldItem.Damage",
+   "models": {"16547": "bluemap-bta:extracted/shared/12", "51/3": "bluemap-bta:extracted/shared/40"},
+   "transforms": [{"when": {"meta": "0|16", "pose": "4"}, "matrix": [-1, 0, 0, 0.12, 0, 0, 1, 0.75, 0, 1, 0, 0.63, 0, 0, 0, 1]}]}
+  ```
+
+- **Text** (`"type": "text"`; sign text): the saved strings at `lines` are laid out with the font from
+  `btaFont.json` (below), centred as BTA does (minus half the width, the width rounded up), and placed by the matching
+  transform's per-line map from font units to block units (`lines`: row-major 3x3, x, y and translation for each
+  block coordinate; null for a line that has no place). Colour: `colors[<saved value at colorPath>]`, or `glowColors`
+  and full light when the value at `glowPath` is set.
+- **Pixels** (`"type": "pixels"`; flag patterns): the byte array at `path` holds a `width` x `height` image, `bits`
+  per pixel, low bits first. Palette index 0 is empty; index i is the item in slot i-1 of the list `paletteList`
+  (`paletteSlotKey`, `paletteIdKey`, `paletteDamageKey`): if it is item `paletteItem`, the colour is
+  `colors[<damage>]`. `surfaces` (by the value at `switchPath`, `switchDefault` when missing) are the quads the image
+  covers, each `{"corners": [[x, y, z, u, v] x4]}` (block units, texture coordinates 0-1 over the image). Each run of
+  equal pixels in a row becomes a quad in `texture` (white), coloured, just in front of the surface.
+
+Text and pixel models are built when a block is rendered and kept in a small cache. `BtaBlockEntityRules`,
+`BtaBlockEntityRulesTest`.
+
 Packs higher in the order win per block. Changed tile entity data re-renders the chunk (the render fingerprint counts
 `TileEntities`). `BtaBlockEntityRules`, `BlockStateModelRenderer.renderModel`, `BtaBlockEntityRulesTest`.
+
+## Font (`btaFont.json`)
+
+`assets/<ns>/btaFont.json` is the game's font for text on the map (the exporting player's Font setting), from the
+highest-priority pack that has one:
+
+```json
+{"pages": ["bluemap-bta:block/te/font/0", ...], "chatColors": ["#ffffff", ...],
+ "chars": {"65": [6, 0, 5, 0, 8, 1, 1.625, 4, 5, 0], "32": [4]}}
+```
+
+Per character code: the advance, then (if it has a glyph) the glyph rectangle relative to the pen (`x0 x1 y0 y1`,
+font units, y down), its texture coordinates (`u0 u1 v0 v1`, 0-16) and the page. Layout follows BTA:
+`§0`-`§f` chat colours, `§<rrggbb>`, `§l` bold (advance + 1, glyph drawn twice half a unit apart), `§r` reset,
+`§+`/`§-` push/pop; other styles (italic, underline, strikethrough, obfuscated, outline) are drawn plain for now.
+Characters the export didn't include (BTA's unicode fallback font) are skipped. The pages are kept when the pack's
+textures are filtered. `BtaFont`, `BtaFontTest`.
+
+## Quad colour
+
+A raw-face quad may have `"color": "#rrggbb"`, multiplied onto its texture (and onto the block colour if it is
+tinted). Used for text and pixel quads. `Quad.getColorR/G/B`, `ResourceModelRenderer.buildModelQuadResource`.

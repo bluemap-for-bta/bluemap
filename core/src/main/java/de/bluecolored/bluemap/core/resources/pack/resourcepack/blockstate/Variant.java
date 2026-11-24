@@ -74,6 +74,14 @@ public class Variant {
         init();
     }
 
+    /** BlueMap for BTA: a variant placed by any affine transform (block units), e.g. an item in a statue's hand. */
+    public Variant(ResourcePath<Model> model, MatrixM4f transformMatrix) {
+        this.model = model;
+        init();
+        this.transformed = true;
+        this.transformMatrix = transformMatrix;
+    }
+
     @PostDeserialize
     private void init() {
         this.transformed = x != 0 || y != 0 || z != 0;

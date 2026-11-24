@@ -265,11 +265,11 @@ public class ResourceModelRenderer implements BlockRenderer {
             if (tintColor.a < 0) {
                 blockColorCalculator.getBlockColor(block, tintColor);
             }
-            tileModel.setColor(face1, tintColor.r, tintColor.g, tintColor.b);
-            tileModel.setColor(face2, tintColor.r, tintColor.g, tintColor.b);
+            tileModel.setColor(face1, tintColor.r * quad.getColorR(), tintColor.g * quad.getColorG(), tintColor.b * quad.getColorB());
+            tileModel.setColor(face2, tintColor.r * quad.getColorR(), tintColor.g * quad.getColorG(), tintColor.b * quad.getColorB());
         } else {
-            tileModel.setColor(face1, 1f, 1f, 1f);
-            tileModel.setColor(face2, 1f, 1f, 1f);
+            tileModel.setColor(face1, quad.getColorR(), quad.getColorG(), quad.getColorB());
+            tileModel.setColor(face2, quad.getColorR(), quad.getColorG(), quad.getColorB());
         }
 
         int emissiveBlockLight = Math.max(blockLight, quad.getLight());
@@ -539,8 +539,11 @@ public class ResourceModelRenderer implements BlockRenderer {
     }
 
     private void makeRotationRelative(VectorM3f direction){
-        if (variant.isTransformed())
+        if (variant.isTransformed()) {
             direction.rotateAndScale(variant.getTransformMatrix());
+            // BlueMap for BTA: transforms may scale (attached models), keep directions unit length
+            if (direction.x != 0 || direction.y != 0 || direction.z != 0) direction.normalize();
+        }
     }
 
     private float testAo(VectorM3f vertex, Direction dir){
