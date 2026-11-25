@@ -44,7 +44,8 @@ public class CoreConfig {
     private int regionFileCheckInterval = 5;
 
     private Path data = Path.of("bluemap");
-    private boolean scanForModResources = true;
+    // BlueMap for BTA: off, the exported pack covers mod blocks (see core.conf)
+    private boolean scanForModResources = false;
 
     private LogConfig log = new LogConfig();
 

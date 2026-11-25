@@ -66,6 +66,13 @@ Without the property nothing changes.
 - **`player-update-interval`** (`plugin.conf`, ms, default 1000, min 100): how often player positions are sampled,
   pushed and polled by the web app.
 
+## Mod jars not scanned by default
+
+`scan-for-mod-resources` (core.conf) defaults to false (upstream: true). Upstream loads textures and models from the
+mod jars in the mods folder, above the other packs, because modern mods ship one jar with their assets on both sides.
+The exported pack already holds every installed mod's blocks as BTA draws them, and BTA mods' own models are in BTA's
+format, so the jars would only override it with files BlueMap may misread.
+
 ## Resource pack check
 
 On load, the client-exported pack (the best fit of the `bluemap-bta-resources-<hash>.zip` files, see
