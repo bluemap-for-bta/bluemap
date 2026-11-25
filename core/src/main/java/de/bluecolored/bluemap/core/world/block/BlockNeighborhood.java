@@ -63,9 +63,17 @@ public class BlockNeighborhood extends ExtendedBlock {
         );
     }
 
+    // BlueMap for BTA: for far reads (a multiple of DIAMETER away) that land on this block's own slot
+    private ExtendedBlock far;
+
     private ExtendedBlock getBlock(int x, int y, int z) {
         int i = index(x, y, z);
-        if (i == thisIndex()) return this;
+        if (i == thisIndex()) {
+            if (x == getX() && y == getY() && z == getZ()) return this;
+            if (far == null) far = copy();
+            far.set(x, y, z);
+            return far;
+        }
 
         if (neighborhood[i] == null) neighborhood[i] = copy();
         neighborhood[i].set(x, y, z);
