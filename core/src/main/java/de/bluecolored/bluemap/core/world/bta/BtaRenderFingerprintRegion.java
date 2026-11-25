@@ -80,8 +80,15 @@ class BtaRenderFingerprintRegion implements Region<Chunk> {
         Long cached = fingerprintCache.getIfPresent(key);
         if (cached != null && (int) (cached >>> 32) == timestamp) return cached.intValue();
 
-        Chunk chunk = delegate.loadChunk(x, z);
-        // unreadable or empty: fall back to the timestamp, so a later successful read still counts as a change
+        // unreadable or empty: fall back to the timestamp, so a later successful read still counts as a change. A read
+        // can also fail while the server is writing the region file (a half-written chunk); then the chunk counts as
+        // changed instead of failing the whole region's update
+        Chunk chunk;
+        try {
+            chunk = delegate.loadChunk(x, z);
+        } catch (IOException ex) {
+            return timestamp;
+        }
         if (!(chunk instanceof BtaChunk btaChunk)) return timestamp;
 
         int fingerprint = btaChunk.getRenderFingerprint();
