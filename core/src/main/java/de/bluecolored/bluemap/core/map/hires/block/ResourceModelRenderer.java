@@ -198,7 +198,19 @@ public class ResourceModelRenderer implements BlockRenderer {
      * from the neighbour it faces, cave removal, cullface, tint, emission, AO and map colour), but with explicit
      * corners and UVs.
      */
+    private final VectorM3f occupiedOffset = new VectorM3f(0, 0, 0);
+
     private void buildModelQuadResource(Quad quad, TileModelView blockModel) {
+        // BlueMap for BTA: a preview of a block to place (e.g. a multiblock's missing part) only shows where nothing is
+        int[] occupied = quad.getHideIfOccupied();
+        if (occupied != null && occupied.length == 3) {
+            occupiedOffset.set(occupied[0], occupied[1], occupied[2]);
+            if (variant.isTransformed()) occupiedOffset.rotateAndScale(variant.getTransformMatrix());
+            ExtendedBlock there = block.getNeighborBlock(
+                    Math.round(occupiedOffset.x), Math.round(occupiedOffset.y), Math.round(occupiedOffset.z));
+            if (!there.getBlockState().isAir()) return;
+        }
+
         Direction faceDir = quad.getFacing();
         float[][] v = quad.getVertices();
         VectorM3f[] c = corners;

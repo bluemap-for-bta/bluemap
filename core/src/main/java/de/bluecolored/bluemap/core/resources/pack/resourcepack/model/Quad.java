@@ -67,6 +67,11 @@ public class Quad {
      */
     private @Nullable String colorizer;
     private float @Nullable [] climate;
+    // BlueMap for BTA: a see-through preview of a block at this offset (model space, blocks): drawn only while that
+    // space is empty
+    // (named explicitly: the models' Gson maps field names to snake_case)
+    @com.google.gson.annotations.SerializedName("hideIfOccupied")
+    private int @Nullable [] hideIfOccupied;
 
     /** Unit normal (right-hand rule over the first three corners); computed by {@link #optimize}. */
     private transient float nx, ny, nz;
@@ -82,6 +87,7 @@ public class Quad {
         this.color = copyFrom.color;
         this.colorizer = copyFrom.colorizer;
         this.climate = copyFrom.climate;
+        this.hideIfOccupied = copyFrom.hideIfOccupied;
         this.colorR = copyFrom.colorR;
         this.colorG = copyFrom.colorG;
         this.colorB = copyFrom.colorB;

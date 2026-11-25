@@ -255,3 +255,13 @@ tinted). Used for text and pixel quads. `Quad.getColorR/G/B`, `ResourceModelRend
 A quad may instead (or as well) have `"colorizer": "<name>"` (and optionally `"climate": [temperature, humidity]`,
 default `[1.0, 0.7]`): it is coloured from that colour map at that fixed climate in the world's current season, as
 BTA colours items such as grass and leaves (held by statues). `BtaColorizerCalculator.getColorAt`.
+
+## Previews of blocks to place (`hideIfOccupied`)
+
+A raw-face quad may have `"hideIfOccupied": [dx, dy, dz]` (model space, in blocks, turned with the variant): it is
+drawn only while the block at that offset is air. The exporter sets it on faces a tile entity renderer draws
+see-through outside its own block, e.g. Catalyst's preview of the blocks a multiblock still needs (the game draws a
+piece only where its block is missing; where a different block stands it draws a red one, which the map leaves out).
+See-through drawing keeps its opacity: the texture is copied with its alpha scaled (`<texture>_a<alpha>`).
+`ResourceModelRenderer.buildModelQuadResource`. Reading that far also needed `BlockNeighborhood` to tell a block a
+multiple of its cache size away from the block itself (upstream only read close neighbours).
