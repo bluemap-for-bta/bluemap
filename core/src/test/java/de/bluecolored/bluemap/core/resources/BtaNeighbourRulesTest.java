@@ -65,6 +65,55 @@ public class BtaNeighbourRulesTest {
     }
 
     @Test
+    public void thinFenceFollowsBtaRule(@TempDir Path dir) throws IOException {
+        Key pane = Key.parse("minecraft:block/fence_steel");
+        BtaNeighbourRules rules = load(dir, """
+                {"minecraft:block/fence_steel": {
+                  "positions": [[-1, 0, 0], [0, 0, -1], [0, 0, 1], [1, 0, 0]],
+                  "groups": [{"minecraft:block/planks": 1, "minecraft:block/fence_steel": 1},
+                             {"minecraft:block/planks": 1, "minecraft:block/fence_steel": 1},
+                             {"minecraft:block/planks": 1, "minecraft:block/fence_steel": 1},
+                             {"minecraft:block/planks": 1, "minecraft:block/fence_steel": 1}],
+                  "thinFence": true
+                }}
+                """);
+        BtaNeighbourRules.Rule rule = rules.getRule(pane);
+        Map<String, BlockState> world = new HashMap<>();
+        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
+                world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
+        BlockState self = state(pane, 0);
+
+        // alone: just the post
+        assertEquals(Map.of("north", "none", "east", "none", "south", "none", "west", "none", "post", "true"),
+                rule.resolve(neighbours, self).getProperties());
+
+        // straight north-south line: no post, top pieces
+        world.put("0,0,-1", state(PLANKS, 0));
+        world.put("0,0,1", state(PLANKS, 0));
+        assertEquals(Map.of("north", "top", "east", "none", "south", "top", "west", "none", "post", "false"),
+                rule.resolve(neighbours, self).getProperties());
+
+        // the same pane above, also a straight line: side pieces below it, still no post
+        world.put("0,1,0", self);
+        world.put("0,1,-1", state(PLANKS, 0));
+        world.put("0,1,1", state(PLANKS, 0));
+        assertEquals(Map.of("north", "side", "east", "none", "south", "side", "west", "none", "post", "false"),
+                rule.resolve(neighbours, self).getProperties());
+
+        // a pane two below that is a corner (connects north only): the whole run gets a post
+        world.put("0,-1,0", self);
+        world.put("0,-1,-1", state(PLANKS, 0));
+        world.put("0,-1,1", state(PLANKS, 0));
+        world.put("0,-2,0", self);
+        world.put("0,-2,-1", state(PLANKS, 0));
+        assertEquals("true", rule.resolve(neighbours, self).getProperties().get("post"));
+
+        // a different block in between ends the run
+        world.put("0,-1,0", state(PLANKS, 0));
+        assertEquals("false", rule.resolve(neighbours, self).getProperties().get("post"));
+    }
+
+    @Test
     public void firstPackWins(@TempDir Path dir) throws IOException {
         BtaNeighbourRules rules = load(dir, "{\"minecraft:block/fence\": {\"positions\": [[0, 1, 0]], \"groups\": [{}]}}");
         Path other = dir.resolve("other.json");

@@ -51,8 +51,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "positions": [[-1, 0, 0], [0, 0, -1], ...],
  *   "metaClasses": [0, 0, 1, ...],           (optional, by meta; missing: class 0)
  *   "groups": [{"minecraft:block/planks_oak": 1, "some:block": [0, 1, 1]}, ...]  (per position; an array is by meta)
+ *   "thinFence": true                          (optional, see below)
  * }
  * </pre>
+ * {@code "thinFence"}: BTA's thin fences (panes: paper wall, chainlink and steel fence; {@code
+ * BlockModelGenericFenceThin}) also depend on the blocks above and below, further than the positions reach. For
+ * them the state is made up with BTA's own rule instead: the four positions are the sides (a neighbour in a group
+ * other than 0 connects); {@code north}/{@code east}/{@code south}/{@code west} are {@code none}, {@code top} or
+ * {@code side} ({@code side} when the same block above also connects that way); {@code post} is true unless the
+ * block is a straight line, and also then when any block of the same kind in its vertical run isn't one.
  */
 public class BtaNeighbourRules {
 
@@ -117,11 +124,80 @@ public class BtaNeighbourRules {
         private final int @Nullable [] metaClasses;
         private final Map<Key, Group>[] groups;
         private final Map<String, BlockState> states = new ConcurrentHashMap<>();
+        /** Thin fences: the position index of each side (north, east, south, west), else null. */
+        private final int @Nullable [] thinFenceSides;
 
-        Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups) {
+        Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups, boolean thinFence) {
             this.positions = positions;
             this.metaClasses = metaClasses;
             this.groups = groups;
+            this.thinFenceSides = thinFence ? thinFenceSides(positions) : null;
+        }
+
+        private static final int[][] SIDES = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}};
+        private static final String[] SIDE_NAMES = {"north", "east", "south", "west"};
+        /** How far a thin fence's vertical run is followed (BTA: to the end). */
+        private static final int MAX_RUN = 512;
+
+        private static int @Nullable [] thinFenceSides(int[][] positions) {
+            int[] sides = new int[4];
+            for (int d = 0; d < 4; d++) {
+                sides[d] = -1;
+                for (int i = 0; i < positions.length; i++) {
+                    if (java.util.Arrays.equals(positions[i], SIDES[d])) sides[d] = i;
+                }
+                if (sides[d] < 0) return null;
+            }
+            return sides;
+        }
+
+        /** BTA's {@code canConnectTo}: whether the block at offset {@code oy} (above or below) connects to side {@code d}. */
+        private boolean connects(Neighbours neighbours, int oy, int d) {
+            int i = thinFenceSides[d];
+            int[] p = positions[i];
+            BlockState neighbour = neighbours.get(p[0], p[1] + oy, p[2]);
+            Group group = groups[i].get(neighbour.getId());
+            return group != null && group.get(meta(neighbour)) != 0;
+        }
+
+        /** BTA's {@code BlockLogicFenceThin.shouldDrawColumn_do}: anything but a straight line. */
+        private boolean column(Neighbours neighbours, int oy) {
+            boolean north = connects(neighbours, oy, 0), east = connects(neighbours, oy, 1);
+            boolean south = connects(neighbours, oy, 2), west = connects(neighbours, oy, 3);
+            boolean lineNorthSouth = north && south, lineEastWest = east && west;
+            return !lineNorthSouth && !lineEastWest
+                    || lineNorthSouth && lineEastWest
+                    || lineNorthSouth && (east || west)
+                    || lineEastWest && (north || south);
+        }
+
+        /** BTA's {@code shouldDrawColumn}: also when any block of the same kind in the vertical run needs one. */
+        private boolean post(Neighbours neighbours, Key id) {
+            if (column(neighbours, 0)) return true;
+            int top = 0;
+            while (top < MAX_RUN && neighbours.get(0, top + 1, 0).getId().equals(id)) top++;
+            for (int oy = top; oy > -MAX_RUN && (oy == 0 || neighbours.get(0, oy, 0).getId().equals(id)); oy--) {
+                if (oy != 0 && column(neighbours, oy)) return true;
+            }
+            return false;
+        }
+
+        private BlockState resolveThinFence(Neighbours neighbours, BlockState state) {
+            Key id = state.getId();
+            boolean sameAbove = neighbours.get(0, 1, 0).getId().equals(id);
+            StringBuilder code = new StringBuilder(5);
+            for (int d = 0; d < 4; d++) {
+                code.append(!connects(neighbours, 0, d) ? 'n' : sameAbove && connects(neighbours, 1, d) ? 's' : 't');
+            }
+            code.append(post(neighbours, id) ? 'p' : '-');
+            return states.computeIfAbsent(code.toString(), c -> {
+                Map<String, String> properties = new HashMap<>();
+                for (int d = 0; d < 4; d++) {
+                    properties.put(SIDE_NAMES[d], c.charAt(d) == 'n' ? "none" : c.charAt(d) == 's' ? "side" : "top");
+                }
+                properties.put("post", Boolean.toString(c.charAt(4) == 'p'));
+                return new BlockState(id, properties);
+            });
         }
 
         /** The variant code of the block with the neighbours it has ({@code <class>.<group>.<group>...}). */
@@ -139,6 +215,7 @@ public class BtaNeighbourRules {
         }
 
         BlockState resolve(Neighbours neighbours, BlockState state) {
+            if (thinFenceSides != null) return resolveThinFence(neighbours, state);
             return states.computeIfAbsent(code(neighbours, state), code -> new BlockState(state.getId(), Map.of("n", code)));
         }
 
@@ -168,7 +245,8 @@ public class BtaNeighbourRules {
                 }
                 groups[i] = map;
             }
-            return new Rule(positions, metaClasses, groups);
+            boolean thinFence = json.has("thinFence") && json.get("thinFence").getAsBoolean();
+            return new Rule(positions, metaClasses, groups, thinFence);
         }
 
         private static int[] ints(JsonArray array) {

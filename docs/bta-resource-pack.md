@@ -100,6 +100,14 @@ combination. The blockstate gets one variant per combination, keyed by a made-up
 Packs higher in the order win per block. A variant the table can't produce falls back to the blockstate's `""`
 variant (the block alone). `BtaNeighbourRules`, `BlockStateModelRenderer.renderModel`.
 
+**Thin fences** (`"thinFence": true`; BTA's panes: paper wall, chainlink and steel fence, and mod blocks drawn with
+`BlockModelGenericFenceThin`) also depend on blocks further away: a straight piece gets a post when any block of the
+same kind in its vertical run isn't straight, and a side shows its "top" look unless the same block above connects
+that way as well. The positions are then the four sides (a neighbour in a group other than 0 connects), and the state
+is made with BTA's rule (`BlockLogicFenceThin.shouldDrawColumn`, `BlockModelGenericFenceThin`) as properties
+`north`/`east`/`south`/`west` (`none`, `top`, `side`) and `post` (`true`/`false`). The exporter writes a multipart
+blockstate with the pieces: the post, and per side its top and side look.
+
 Blockstates with many variants keyed by one property are looked up by value (`Variants`, from 16 variants on)
 instead of being tested one by one; the first variant of a value still wins, as in upstream's scan.
 
