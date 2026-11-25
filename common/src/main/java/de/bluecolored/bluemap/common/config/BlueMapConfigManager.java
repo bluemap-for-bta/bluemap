@@ -410,12 +410,16 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 .setVariable("dimension-type", dimensionType.getFormatted())
                 .setVariable("sky-color", "#290000")
                 .setVariable("void-color", "#150000")
-                .setVariable("ambient-light", "0.6")
+                .setVariable("ambient-light", NETHER_AMBIENT_LIGHT)
                 .setVariable("remove-caves-below-y", "-10000")
                 .setConditional("remove-nether-ceiling", true)
                 .setVariable("nether-ceiling-min-y", Integer.toString(btaRoofMaxY(worldFolder, dimension) - NETHER_ROOF_THICKNESS))
                 .setVariable("nether-ceiling-max-y", Integer.toString(btaRoofMaxY(worldFolder, dimension)));
     }
+
+    // Darkest brightness on the map: twice BTA's own minimum (overworld and Drift 0.05, nether 0.15), so dark places
+    // stay readable without going full-bright. The overworld and Drift keep upstream's 0.1, which is already that.
+    private static final String NETHER_AMBIENT_LIGHT = "0.3";
 
     // Fallbacks when the world's bta-registry.json isn't available yet (e.g. the CLI writes its templates before a
     // world is configured). They match BTA 8.0.1's "extended" overworld (sea level 128) and its 256-high nether.
