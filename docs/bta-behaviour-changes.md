@@ -66,6 +66,13 @@ Without the property nothing changes.
 - **`player-update-interval`** (`plugin.conf`, ms, default 1000, min 100): how often player positions are sampled,
   pushed and polled by the web app.
 
+## Maps for new dimensions
+
+Upstream creates map configs only when the `maps/` folder doesn't exist yet. Here every start (and reload) also
+creates a map config for each loaded dimension of the server's world that no map config covers (same world folder
+and dimension), e.g. one a content mod added later, and logs it. Dimensions listed in `skip-new-dimensions`
+(core.conf) are left out, so a deliberately deleted map stays deleted. `BlueMapConfigManager.loadMapConfigs`.
+
 ## Mod jars not scanned by default
 
 `scan-for-mod-resources` (core.conf) defaults to false (upstream: true). Upstream loads textures and models from the

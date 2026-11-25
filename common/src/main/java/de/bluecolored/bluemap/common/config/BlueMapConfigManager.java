@@ -261,42 +261,7 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                     ));
 
                     Set<String> mapIds = new HashSet<>();
-                    for (var world : overworldFirstAutoConfigWorlds) {
-                        Path worldFolder = world.getWorldFolder().normalize();
-                        Key dimension = world.getDimension();
-                        Key dimensionType = world.getDimensionType().orElse(dimension);
-
-                        String dimensionName = dimension.getNamespace().equals("minecraft") ?
-                                dimension.getValue() : dimension.getFormatted();
-
-                        // find unique map id
-                        String id = sanitiseMapId(worldFolder.getFileName().toString()).toLowerCase(Locale.ROOT);
-                        if (mapIds.contains(id))
-                            id = sanitiseMapId(worldFolder.getFileName() + "_" + dimensionName).toLowerCase(Locale.ROOT);
-                        int i = 1;
-                        String uniqueId = id;
-                        while (mapIds.contains(uniqueId))
-                            uniqueId = id + "_" + (++i);
-                        mapIds.add(uniqueId);
-
-                        Path configFile = configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/" + uniqueId);
-                        String name = worldFolder.getFileName() + " (" + dimensionName + ")";
-                        if (i > 1) name = name + " (" + i + ")";
-
-                        ConfigTemplate template = switch (world.getDimension().getFormatted()) {
-                            case "minecraft:overworld" -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1);
-                            case "minecraft:the_nether", "minecraft:nether" -> createNetherMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 100);
-                            case "minecraft:the_end" -> createEndMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
-                            case "minecraft:drift" -> createDriftMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
-                            default -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 300);
-                        };
-
-                        Files.writeString(
-                                configFile,
-                                template.build(),
-                                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
-                        );
-                    }
+                    for (var world : overworldFirstAutoConfigWorlds) writeMapConfig(world, mapIds);
                 }
             } catch (IOException | NullPointerException ex) {
                 throw new ConfigurationException("BlueMap failed to create default map-configuration-files in\n" +
@@ -306,9 +271,78 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
             }
         }
 
+        Set<String> loadedFiles = new HashSet<>();
+        loadMapConfigFiles(mapConfigFolder, mapConfigs, loadedFiles);
+
+        // BlueMap for BTA: dimensions that appeared since (e.g. added by a mod) get a map of their own, unless listed
+        // in core.conf's skip-new-dimensions
+        Set<String> mapIds = new HashSet<>(mapConfigs.keySet());
+        boolean added = false;
+        for (var world : autoConfigWorlds) {
+            Path worldFolder = world.getWorldFolder().toAbsolutePath().normalize();
+            boolean mapped = mapConfigs.values().stream().anyMatch(m -> m.getWorld() != null
+                    && m.getWorld().toAbsolutePath().normalize().equals(worldFolder)
+                    && world.getDimension().equals(m.getDimension()));
+            if (mapped || coreConfig.getSkipNewDimensions().contains(world.getDimension().getFormatted())) continue;
+            try {
+                String id = writeMapConfig(world, mapIds);
+                added = true;
+                Logger.global.logInfo("New dimension " + world.getDimension().getFormatted() + ": created the map '" + id +
+                        "' (maps/" + id + ".conf). To not get a map for it, delete that file and add the dimension to " +
+                        "skip-new-dimensions in core.conf.");
+            } catch (IOException ex) {
+                Logger.global.logWarning("Failed to create a map for the new dimension " + world.getDimension().getFormatted() + ": " + ex);
+            }
+        }
+        if (added) loadMapConfigFiles(mapConfigFolder, mapConfigs, loadedFiles);
+
+        return mapConfigs;
+    }
+
+    /** Writes a map config for the world's dimension (id unique among {@code mapIds}, which it is added to); returns the id. */
+    private String writeMapConfig(ServerWorld world, Set<String> mapIds) throws IOException {
+        Path worldFolder = world.getWorldFolder().normalize();
+        Key dimension = world.getDimension();
+        Key dimensionType = world.getDimensionType().orElse(dimension);
+
+        String dimensionName = dimension.getNamespace().equals("minecraft") ?
+                dimension.getValue() : dimension.getFormatted();
+
+        // find unique map id
+        String id = sanitiseMapId(worldFolder.getFileName().toString()).toLowerCase(Locale.ROOT);
+        if (mapIds.contains(id))
+            id = sanitiseMapId(worldFolder.getFileName() + "_" + dimensionName).toLowerCase(Locale.ROOT);
+        int i = 1;
+        String uniqueId = id;
+        while (mapIds.contains(uniqueId))
+            uniqueId = id + "_" + (++i);
+        mapIds.add(uniqueId);
+
+        Path configFile = configManager.resolveConfigFile(MAPS_CONFIG_FOLDER_NAME + "/" + uniqueId);
+        String name = worldFolder.getFileName() + " (" + dimensionName + ")";
+        if (i > 1) name = name + " (" + i + ")";
+
+        ConfigTemplate template = switch (world.getDimension().getFormatted()) {
+            case "minecraft:overworld" -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1);
+            case "minecraft:the_nether", "minecraft:nether" -> createNetherMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 100);
+            case "minecraft:the_end" -> createEndMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
+            case "minecraft:drift" -> createDriftMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 200);
+            default -> createOverworldMapTemplate(name, worldFolder, dimension, dimensionType, i - 1 + 300);
+        };
+
+        Files.writeString(
+                configFile,
+                template.build(),
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING
+        );
+        return uniqueId;
+    }
+
+    private void loadMapConfigFiles(Path mapConfigFolder, Map<String, MapConfig> mapConfigs, Set<String> loadedFiles) throws ConfigurationException {
         try (Stream<Path> configFiles = Files.list(mapConfigFolder)) {
             for (var configFile : configFiles.toArray(Path[]::new)) {
                 if (!configManager.isConfigFile(configFile)) continue;
+                if (!loadedFiles.add(configFile.getFileName().toString())) continue;
                 String id = sanitiseMapId(configManager.getConfigName(configFile));
 
                 if (mapConfigs.containsKey(id)) {
@@ -333,8 +367,6 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                             "Check if BlueMap has the permission to create and read from this folder.",
                     ex);
         }
-
-        return mapConfigs;
     }
 
     private Map<String, StorageConfig> loadStorageConfigs(Path defaultWebroot) throws ConfigurationException {
