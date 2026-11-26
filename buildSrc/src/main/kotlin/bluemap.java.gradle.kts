@@ -56,7 +56,7 @@ spotless {
     java {
         target ("src/*/java/**/*.java")
 
-        licenseHeaderFile(rootProject.file("LICENSE_HEADER"))
+        // No licenseHeaderFile: files added by BlueMap for BTA carry their own header, upstream files keep BlueMap's.
         leadingTabsToSpaces(4)
         trimTrailingWhitespace()
     }
