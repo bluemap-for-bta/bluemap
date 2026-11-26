@@ -288,8 +288,8 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 String id = writeMapConfig(world, mapIds);
                 added = true;
                 Logger.global.logInfo("New dimension " + world.getDimension().getFormatted() + ": created the map '" + id +
-                        "' (maps/" + id + ".conf). To not get a map for it, delete that file and add the dimension to " +
-                        "skip-new-dimensions in core.conf.");
+                        "' (maps/" + id + ".conf); it will be rendered like the others, which takes render time and disk space. " +
+                        "To not get a map for it, delete that file and add the dimension to skip-new-dimensions in core.conf.");
             } catch (IOException ex) {
                 Logger.global.logWarning("Failed to create a map for the new dimension " + world.getDimension().getFormatted() + ": " + ex);
             }

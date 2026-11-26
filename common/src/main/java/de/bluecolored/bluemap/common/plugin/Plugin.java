@@ -460,9 +460,14 @@ public class Plugin implements ServerEventListener {
     }
 
     /**
+     * A season change marks every chunk of the map as changed (the season is part of the chunk fingerprints, see
+     * {@code BtaRenderFingerprintRegion}), so regions are redrawn in the new colours as they're updated: the ones
+     * around online players right away (here), the rest with the next full update or when they change. A full redraw
+     * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
+     * threads busy most of the time.
+     *
      * @param checkPack also compare the resource pack each map was rendered with to the loaded one (at load only:
-     *                  the pack doesn't change while loaded). A map that needs a re-render for either reason is
-     *                  re-rendered once.
+     *                  the pack doesn't change while loaded). A changed pack re-renders the whole map.
      */
     private synchronized void checkColorSeasons(boolean checkPack) {
         BlueMapService blueMap = this.blueMap;
@@ -473,7 +478,7 @@ public class Plugin implements ServerEventListener {
             for (BmMap map : blueMap.getMaps().values()) {
                 if (!(map.getWorld() instanceof BtaWorld world)) continue;
                 PluginState.MapState state = pluginState.getMapState(map);
-                List<String> reasons = new ArrayList<>();
+                String seasonChange = null, packChange = null;
 
                 BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
                 if (season != null) {
@@ -481,8 +486,8 @@ public class Plugin implements ServerEventListener {
                     String rendered = state.getBtaColorSeason();
                     if (!season.id().equals(rendered)) {
                         state.setBtaColorSeason(season.id());
-                        if (rendered != null) reasons.add("The season of map '" + map.getId() + "' changed (" +
-                                rendered + " -> " + season.id() + ")");
+                        if (rendered != null) seasonChange = "The season of map '" + map.getId() + "' changed (" +
+                                rendered + " -> " + season.id() + ")";
                     }
                 }
 
@@ -490,14 +495,30 @@ public class Plugin implements ServerEventListener {
                     String rendered = state.getBtaResourcePack();
                     BtaPackChange.Action action = BtaPackChange.decide(rendered, packId);
                     if (action != BtaPackChange.Action.NONE) state.setBtaResourcePack(packId);
-                    if (action == BtaPackChange.Action.RERENDER) reasons.add("The resource pack of map '" +
-                            map.getId() + "' changed (" + rendered + " -> " + packId + ")");
+                    if (action == BtaPackChange.Action.RERENDER) packChange = "The resource pack of map '" +
+                            map.getId() + "' changed (" + rendered + " -> " + packId + ")";
                 }
 
-                if (reasons.isEmpty() || !state.isUpdateEnabled()) continue; // nothing changed, or the map is frozen
+                if (!state.isUpdateEnabled()) continue; // frozen
 
-                Logger.global.logInfo(String.join("; ", reasons) + ", re-rendering it ...");
-                renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+                if (packChange != null) {
+                    Logger.global.logInfo((seasonChange != null ? seasonChange + "; " : "") + packChange + ", re-rendering it ...");
+                    renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+                } else if (seasonChange != null) {
+                    Collection<Vector2i> playerRegions = RenderFocus.getPlayerRegions(map);
+                    Logger.global.logInfo(seasonChange + ": redrawing " + (playerRegions.isEmpty() ? "regions as they're updated" :
+                            "the areas around players now, the rest as it's updated"));
+                    Grid regionGrid = world.getRegionGrid();
+                    for (Vector2i region : new HashSet<>(playerRegions)) {
+                        Vector2i center = regionGrid.getCellMin(region).add(regionGrid.getGridSize().div(2));
+                        renderManager.scheduleRenderTask(MapUpdatePreparationTask.builder()
+                                .map(map)
+                                .center(center)
+                                .radius(regionGrid.getGridSize().getX()) // the player's region and the ones around it
+                                .taskConsumer(renderManager::scheduleRenderTask)
+                                .build());
+                    }
+                }
             }
         } catch (RuntimeException ex) {
             Logger.global.logError("Exception trying to check the seasons of the maps", ex);
@@ -559,6 +580,9 @@ public class Plugin implements ServerEventListener {
                         Thread.currentThread().interrupt();
                     }
                 }
+                // BlueMap for BTA: its completed tasks reference the maps (and through them the resource pack), so
+                // keeping it until load() replaces it held the old pack while a reload loaded the new one (2x memory)
+                renderManager = null;
 
                 // stop webserver
                 if (!keepWebserver) {

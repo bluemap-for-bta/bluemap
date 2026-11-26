@@ -61,13 +61,13 @@ public class BtaChunk implements Chunk {
         for (BtaCompound sectionTag : level.getCompoundList("Sections")) {
             int index = sectionTag.getInt("yPos", Integer.MIN_VALUE) - minSectionY;
             if (index < 0 || index >= sections.length) continue;
-            Section section = new Section(
+            Section section = Section.of(
                     arrayOrNull(sectionTag.getShortArray("Blocks")),
                     arrayOrNull(sectionTag.getByteArray("Data"), SECTION_SIZE),
                     arrayOrNull(sectionTag.getByteArray("SkyLight"), SECTION_SIZE / 2),
                     arrayOrNull(sectionTag.getByteArray("BlockLight"), SECTION_SIZE / 2)
             );
-            anyBlocks |= section.blocks != null;
+            anyBlocks |= section.hasBlocks();
             sections[index] = section;
         }
         this.hasBlocks = anyBlocks;
@@ -141,11 +141,9 @@ public class BtaChunk implements Chunk {
     @Override
     public BlockState getBlockState(int x, int y, int z) {
         Section section = getSection(y);
-        if (section == null || section.blocks == null) return BlockState.AIR;
-        int index = index(x, y, z);
-        int id = section.blocks[index] & 0xFFFF;
-        int meta = section.data == null ? 0 : section.data[index] & 0xFF;
-        return registry.getBlockState(id, meta);
+        if (section == null || !section.hasBlocks()) return BlockState.AIR;
+        int state = section.state(index(x, y, z));
+        return registry.getBlockState(state >>> 8, state & 0xFF);
     }
 
     @Override
@@ -154,8 +152,8 @@ public class BtaChunk implements Chunk {
         // outside the saved sections (BTA normally saves all of them) only open sky is plausible
         if (section == null) return target.set(dimensionType.hasSkylight() ? 15 : 0, 0);
         int index = index(x, y, z);
-        int skyLight = section.skyLight == null ? 0 : nibble(section.skyLight, index);
-        int blockLight = section.blockLight == null ? 0 : nibble(section.blockLight, index);
+        int skyLight = section.skyLight == null ? section.skyLightAll : nibble(section.skyLight, index);
+        int blockLight = section.blockLight == null ? section.blockLightAll : nibble(section.blockLight, index);
         return target.set(skyLight, blockLight);
     }
 
@@ -193,17 +191,86 @@ public class BtaChunk implements Chunk {
         return array != null && array.length == expectedLength ? array : null;
     }
 
-    private static class Section {
-        private final short @Nullable [] blocks;
-        private final byte @Nullable [] data;
-        private final byte @Nullable [] skyLight;
-        private final byte @Nullable [] blockLight;
+    /**
+     * A 16x16x16 section, stored compactly: BTA saves raw arrays (12 KB of block ids and meta per section), so the
+     * block states are kept as a palette with one byte per block when a section has at most 256 different ones (nearly
+     * always), and light arrays holding one value throughout (open sky, no block light) as just that value. Chunks are
+     * cached while maps render, so this keeps the cache several times smaller.
+     */
+    static final class Section {
+        // block states as (id << 8 | meta): by palette index, or raw when the palette doesn't fit; both null: air
+        private final int @Nullable [] palette;
+        private final byte @Nullable [] indices;
+        private final int @Nullable [] raw;
+        private final byte @Nullable [] skyLight, blockLight;
+        private final int skyLightAll, blockLightAll;
 
-        private Section(short @Nullable [] blocks, byte @Nullable [] data, byte @Nullable [] skyLight, byte @Nullable [] blockLight) {
-            this.blocks = blocks;
-            this.data = data;
+        private Section(int @Nullable [] palette, byte @Nullable [] indices, int @Nullable [] raw,
+                        byte @Nullable [] skyLight, int skyLightAll, byte @Nullable [] blockLight, int blockLightAll) {
+            this.palette = palette;
+            this.indices = indices;
+            this.raw = raw;
             this.skyLight = skyLight;
+            this.skyLightAll = skyLightAll;
             this.blockLight = blockLight;
+            this.blockLightAll = blockLightAll;
+        }
+
+        static Section of(short @Nullable [] blocks, byte @Nullable [] data, byte @Nullable [] skyLight, byte @Nullable [] blockLight) {
+            int[] palette = null, raw = null;
+            byte[] indices = null;
+            if (blocks != null) {
+                java.util.Map<Integer, Integer> paletteIndex = new java.util.HashMap<>();
+                indices = new byte[SECTION_SIZE];
+                for (int i = 0; i < SECTION_SIZE; i++) {
+                    int state = (blocks[i] & 0xFFFF) << 8 | (data == null ? 0 : data[i] & 0xFF);
+                    Integer index = paletteIndex.get(state);
+                    if (index == null) {
+                        if (paletteIndex.size() == 256) {
+                            indices = null;
+                            break;
+                        }
+                        index = paletteIndex.size();
+                        paletteIndex.put(state, index);
+                    }
+                    indices[i] = (byte) (int) index;
+                }
+                if (indices != null) {
+                    palette = new int[paletteIndex.size()];
+                    for (java.util.Map.Entry<Integer, Integer> e : paletteIndex.entrySet()) palette[e.getValue()] = e.getKey();
+                    if (palette.length == 1 && palette[0] == 0) {
+                        palette = null; // all air
+                        indices = null;
+                    }
+                } else {
+                    raw = new int[SECTION_SIZE];
+                    for (int i = 0; i < SECTION_SIZE; i++) raw[i] = (blocks[i] & 0xFFFF) << 8 | (data == null ? 0 : data[i] & 0xFF);
+                }
+            }
+            int skyAll = uniformNibble(skyLight), blockAll = uniformNibble(blockLight);
+            return new Section(palette, indices, raw,
+                    skyAll >= 0 ? null : skyLight, Math.max(skyAll, 0),
+                    blockAll >= 0 ? null : blockLight, Math.max(blockAll, 0));
+        }
+
+        /** The value every nibble of the array has (0 for a missing array), or -1 if they differ. */
+        private static int uniformNibble(byte @Nullable [] array) {
+            if (array == null) return 0;
+            byte first = array[0];
+            if ((first & 0xF) != ((first >> 4) & 0xF)) return -1;
+            for (byte b : array) if (b != first) return -1;
+            return first & 0xF;
+        }
+
+        boolean hasBlocks() {
+            return palette != null || raw != null;
+        }
+
+        /** The block state at the index as (id << 8 | meta). */
+        int state(int index) {
+            if (raw != null) return raw[index];
+            if (palette == null || indices == null) return 0;
+            return palette[indices[index] & 0xFF];
         }
     }
 

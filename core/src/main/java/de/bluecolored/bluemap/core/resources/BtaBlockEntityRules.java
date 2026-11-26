@@ -174,7 +174,10 @@ public class BtaBlockEntityRules {
         final int[] colors;
         final Key texture;
         final Map<String, List<double[][]>> surfaces;
-        private final Map<String, Variant> cache = new ConcurrentHashMap<>();
+        // one model per distinct value; few repeat, so the cache is small and forgets what isn't drawn for a while
+        // (thousands of distinct signs or flags would otherwise hold a model each)
+        private final com.github.benmanes.caffeine.cache.Cache<String, Variant> cache =
+                de.bluecolored.bluemap.core.util.Caches.with().maximumSize(256).expireAfterAccess(2, java.util.concurrent.TimeUnit.MINUTES).build();
 
         PixelsAttachment(JsonObject json) {
             path = splitPath(json.get("path").getAsString());
@@ -223,10 +226,10 @@ public class BtaBlockEntityRules {
             List<double[][]> faces = surfaces.get(surfaceKey);
             if (faces == null) faces = surfaces.get(surfaceKey = switchValue);
             if (faces == null) return null;
-            String key = surfaceKey + "|" + Arrays.toString(palette) + "|" + Arrays.hashCode(packed) + "|" + packed.length;
-            Variant cached = cache.get(key);
+            // the whole pattern is part of the key: a hash alone could give two different flags the same picture
+            String key = surfaceKey + "|" + Arrays.toString(palette) + "|" + java.util.Base64.getEncoder().encodeToString(packed);
+            Variant cached = cache.getIfPresent(key);
             if (cached != null) return cached;
-            if (cache.size() > 4096) cache.clear();
             int[] pixels = new int[width * height];
             for (int i = 0; i < pixels.length; i++) pixels[i] = (packed[i / perByte] >> ((i % perByte) * bits)) & mask;
             JsonArray quads = new JsonArray();
@@ -325,7 +328,10 @@ public class BtaBlockEntityRules {
         final boolean glowOutline;
         final List<Map<String, Set<String>>> whens;
         final List<double[][]> lineMaps;
-        private final Map<String, Variant> cache = new ConcurrentHashMap<>();
+        // one model per distinct value; few repeat, so the cache is small and forgets what isn't drawn for a while
+        // (thousands of distinct signs or flags would otherwise hold a model each)
+        private final com.github.benmanes.caffeine.cache.Cache<String, Variant> cache =
+                de.bluecolored.bluemap.core.util.Caches.with().maximumSize(256).expireAfterAccess(2, java.util.concurrent.TimeUnit.MINUTES).build();
 
         TextAttachment(String[] lines, String[] colorPath, String[] glowPath, int[] colors, int[] glowColors, boolean glowOutline,
                        List<Map<String, Set<String>>> whens, List<double[][]> lineMaps) {
@@ -361,9 +367,8 @@ public class BtaBlockEntityRules {
             boolean glow = glowValue != null && !glowValue.equals("0");
             int rgb = (glow ? glowColors : colors)[colorIndex];
             String key = transform + "|" + rgb + "|" + glow + "|" + String.join("\n", text);
-            Variant cached = cache.get(key);
+            Variant cached = cache.getIfPresent(key);
             if (cached != null) return cached;
-            if (cache.size() > 4096) cache.clear();
             Variant variant = build(text, lineMaps.get(transform), rgb, glow, glow && glowOutline, pack);
             if (variant != null) cache.put(key, variant);
             return variant;

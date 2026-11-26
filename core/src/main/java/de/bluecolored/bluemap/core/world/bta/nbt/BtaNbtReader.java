@@ -42,7 +42,7 @@ public final class BtaNbtReader {
 
     private static final int MAX_DEPTH = 512;
     // Far above any real chunk array (4096 entries); guards against huge allocations from corrupt data.
-    private static final int MAX_LENGTH = 1 << 24;
+    private static final int MAX_LENGTH = 1 << 20; // chunk arrays hold 4096 entries; a corrupt length must not allocate much
 
     private static final int TAG_END = 0;
     private static final int TAG_BYTE = 1;

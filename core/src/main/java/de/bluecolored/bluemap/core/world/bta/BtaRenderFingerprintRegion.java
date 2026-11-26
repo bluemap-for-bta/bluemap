@@ -23,12 +23,12 @@
  */
 package de.bluecolored.bluemap.core.world.bta;
 
-import com.github.benmanes.caffeine.cache.Cache;
 import de.bluecolored.bluemap.core.world.Chunk;
 import de.bluecolored.bluemap.core.world.ChunkConsumer;
 import de.bluecolored.bluemap.core.world.Region;
 
 import java.io.IOException;
+import java.util.function.IntSupplier;
 
 /**
  * Wraps a BTA region so that listing its chunks reports a {@link BtaRenderFingerprint} instead of the save
@@ -36,18 +36,24 @@ import java.io.IOException;
  * re-saved without visible changes no longer triggers a re-render.
  * <p>
  * The fingerprint is only recomputed (by reading the chunk) when the chunk's timestamp changed; otherwise it comes
- * from the world's cache. Loading chunks for rendering is passed through unchanged.
+ * from the {@link BtaFingerprintStore}, which survives restarts. The world's colour season is mixed into the reported
+ * value: after a season change every chunk counts as changed, so areas are redrawn in the new season's colours as
+ * their regions are updated (near players right away, the rest with the next full update) instead of the whole map
+ * at once. Loading chunks for rendering is passed through unchanged.
  */
 class BtaRenderFingerprintRegion implements Region<Chunk> {
 
     private final Region<Chunk> delegate;
+    private final BtaFingerprintStore store;
+    private final int regionX, regionZ;
+    private final IntSupplier season;
 
-    /** chunk position -> (save timestamp << 32 | fingerprint) */
-    private final Cache<Long, Long> fingerprintCache;
-
-    BtaRenderFingerprintRegion(Region<Chunk> delegate, Cache<Long, Long> fingerprintCache) {
+    BtaRenderFingerprintRegion(Region<Chunk> delegate, BtaFingerprintStore store, int regionX, int regionZ, IntSupplier season) {
         this.delegate = delegate;
-        this.fingerprintCache = fingerprintCache;
+        this.store = store;
+        this.regionX = regionX;
+        this.regionZ = regionZ;
+        this.season = season;
     }
 
     @Override
@@ -62,22 +68,33 @@ class BtaRenderFingerprintRegion implements Region<Chunk> {
             return;
         }
 
+        long[] entries = store.region(regionX, regionZ);
+        int seasonValue = season.getAsInt();
+        boolean[] changed = new boolean[1];
         IOException[] failure = new IOException[1];
         delegate.iterateAllChunks((ChunkConsumer.ListOnly<Chunk>) (x, z, timestamp) -> {
             if (failure[0] != null) return;
             try {
-                listOnly.accept(x, z, fingerprint(x, z, timestamp));
+                listOnly.accept(x, z, withSeason(fingerprint(entries, x, z, timestamp, changed), seasonValue));
             } catch (IOException ex) {
                 failure[0] = ex;
             }
         });
+        if (changed[0]) store.save(regionX, regionZ, entries);
         if (failure[0] != null) throw failure[0];
     }
 
-    private int fingerprint(int x, int z, int timestamp) throws IOException {
-        long key = (long) x << 32 | (z & 0xFFFFFFFFL);
-        Long cached = fingerprintCache.getIfPresent(key);
-        if (cached != null && (int) (cached >>> 32) == timestamp) return cached.intValue();
+    static int withSeason(int fingerprint, int season) {
+        return season == 0 ? fingerprint : fingerprint * 31 + season;
+    }
+
+    private int fingerprint(long[] entries, int x, int z, int timestamp, boolean[] changed) throws IOException {
+        int index = BtaFingerprintStore.index(x, z);
+        long entry;
+        synchronized (entries) {
+            entry = entries[index];
+        }
+        if (entry != 0 && (int) (entry >>> 32) == timestamp) return (int) entry;
 
         // unreadable or empty: fall back to the timestamp, so a later successful read still counts as a change. A read
         // can also fail while the server is writing the region file (a half-written chunk); then the chunk counts as
@@ -91,7 +108,10 @@ class BtaRenderFingerprintRegion implements Region<Chunk> {
         if (!(chunk instanceof BtaChunk btaChunk)) return timestamp;
 
         int fingerprint = btaChunk.getRenderFingerprint();
-        fingerprintCache.put(key, (long) timestamp << 32 | (fingerprint & 0xFFFFFFFFL));
+        synchronized (entries) {
+            entries[index] = (long) timestamp << 32 | (fingerprint & 0xFFFFFFFFL);
+        }
+        changed[0] = true;
         return fingerprint;
     }
 

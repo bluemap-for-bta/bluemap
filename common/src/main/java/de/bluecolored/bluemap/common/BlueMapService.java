@@ -231,6 +231,7 @@ public class BlueMapService implements Closeable {
                 Logger.global.logDebug("Loading world " + worldId + " ...");
                 if (worldLoader == WorldLoaderType.BTA) {
                     // the BTA loader takes its registry file from the map config, which WorldLoader has no access to
+                    BtaWorld.setFingerprintFolder(config.getCoreConfig().getData().resolve("bta-fingerprints"));
                     world = BtaWorld.load(worldFolder, dimension, mapConfig.getBtaRegistry());
                 } else {
                     List<Path> worldPacks = worldLoader.worldDataPacks(worldFolder, dimension);

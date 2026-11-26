@@ -24,9 +24,7 @@
 package de.bluecolored.bluemap.core.world.bta;
 
 import com.flowpowered.math.vector.Vector2i;
-import com.github.benmanes.caffeine.cache.Cache;
 import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
-import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.WatchService;
@@ -68,10 +66,8 @@ public class BtaWorld implements World {
     /** Which colour maps the BTA colours use (set by the server from the live world); see {@link BtaColorSeason}. */
     private volatile BtaColorSeason colorSeason;
 
-    // render fingerprints of chunks by position, see BtaRenderFingerprintRegion
-    private final Cache<Long, Long> renderFingerprintCache = Caches.with()
-            .maximumSize(1 << 18)
-            .build();
+    // render fingerprints of chunks, see BtaRenderFingerprintRegion
+    private final BtaFingerprintStore fingerprintStore;
 
     private BtaWorld(Path worldFolder, Key dimension, BtaRegistry registry, BtaRegistry.DimensionInfo dimensionInfo) {
         this.id = World.id(worldFolder, dimension);
@@ -82,6 +78,12 @@ public class BtaWorld implements World {
         this.dimensionFolder = worldFolder.resolve("dimensions").resolve(Integer.toString(dimensionInfo.getId()));
         this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType), dimensionFolder.resolve("region"));
         this.colorSeason = BtaColorSeason.of(dimension);
+        this.fingerprintStore = new BtaFingerprintStore(id);
+    }
+
+    /** Where chunk fingerprints are kept between restarts ({@code <data>/bta-fingerprints}); null: memory only. */
+    public static void setFingerprintFolder(@Nullable Path folder) {
+        BtaFingerprintStore.setRoot(folder);
     }
 
     public void setColorSeason(BtaColorSeason colorSeason) {
@@ -110,7 +112,7 @@ public class BtaWorld implements World {
 
     @Override
     public Region<Chunk> getRegion(int x, int z) {
-        return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), renderFingerprintCache);
+        return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), fingerprintStore, x, z, () -> colorSeason.id().hashCode());
     }
 
     @Override
