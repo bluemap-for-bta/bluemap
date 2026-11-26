@@ -51,8 +51,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   "metaClasses": [0, 0, 1, ...],           (optional, by meta; missing: class 0)
  *   "groups": [{"minecraft:block/planks_oak": 1, "some:block": [0, 1, 1]}, ...]  (per position; an array is by meta)
  *   "thinFence": true                          (optional, see below)
+ *   "tableClasses": [0, 3], "groupCounts": [2, 3, ...], "table": {"bits": 16, "data": "<base64>"}  (optional)
  * }
  * </pre>
+ * With {@code "table"}, the variant is {@code m=<model>} instead: the table holds the model for every combination,
+ * as unsigned little-endian values ({@code bits} 16 or 32), at {@code classIndex * combinations + combination}, where
+ * {@code classIndex} is the meta class's place in {@code tableClasses}, {@code combinations} the product of
+ * {@code groupCounts}, and {@code combination} the groups in mixed radix (first position least significant). A state
+ * the table can't resolve (unknown class, group out of range) gets {@code m=-1}, so the blockstate's fallback applies.
+ * This keeps blocks with very many combinations (redstone wire: over a million) small in memory.
  * {@code "thinFence"}: BTA's thin fences (panes: paper wall, chainlink and steel fence; {@code
  * BlockModelGenericFenceThin}) also depend on the blocks above and below, further than the positions reach. For
  * them the state is made up with BTA's own rule instead: the four positions are the sides (a neighbour in a group
@@ -123,10 +130,18 @@ public class BtaNeighbourRules {
         private final int @Nullable [] metaClasses;
         private final Map<Key, Group>[] groups;
         private final Map<String, BlockState> states = new ConcurrentHashMap<>();
+        /** Table mode (see the class comment), else null. */
+        private final @Nullable ModelTable modelTable;
         /** Thin fences: the position index of each side (north, east, south, west), else null. */
         private final int @Nullable [] thinFenceSides;
 
         Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups, boolean thinFence) {
+            this(positions, metaClasses, groups, thinFence, null);
+        }
+
+        Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups, boolean thinFence,
+             @Nullable ModelTable modelTable) {
+            this.modelTable = modelTable;
             this.positions = positions;
             this.metaClasses = metaClasses;
             this.groups = groups;
@@ -215,6 +230,10 @@ public class BtaNeighbourRules {
 
         BlockState resolve(Neighbours neighbours, BlockState state) {
             if (thinFenceSides != null) return resolveThinFence(neighbours, state);
+            if (modelTable != null) {
+                int model = modelTable.model(this, neighbours, state);
+                return modelTable.states.computeIfAbsent(model, m -> new BlockState(state.getId(), Map.of("m", Integer.toString(m))));
+            }
             return states.computeIfAbsent(code(neighbours, state), code -> new BlockState(state.getId(), Map.of("n", code)));
         }
 
@@ -245,7 +264,61 @@ public class BtaNeighbourRules {
                 groups[i] = map;
             }
             boolean thinFence = json.has("thinFence") && json.get("thinFence").getAsBoolean();
-            return new Rule(positions, metaClasses, groups, thinFence);
+            ModelTable modelTable = json.has("table") ? ModelTable.parse(json) : null;
+            return new Rule(positions, metaClasses, groups, thinFence, modelTable);
+        }
+
+        private int metaClass(int meta) {
+            return metaClasses == null ? 0 : meta >= 0 && meta < metaClasses.length ? metaClasses[meta] : 0;
+        }
+
+        /** The model of every combination, by meta class (see the class comment). */
+        static final class ModelTable {
+            private final Map<Integer, Integer> classIndex = new HashMap<>();
+            private final int[] groupCounts;
+            private final int combinations;
+            private final int[] models;
+            private final Map<Integer, BlockState> states = new ConcurrentHashMap<>();
+
+            ModelTable(int[] tableClasses, int[] groupCounts, int[] models) {
+                for (int i = 0; i < tableClasses.length; i++) classIndex.putIfAbsent(tableClasses[i], i);
+                this.groupCounts = groupCounts;
+                int product = 1;
+                for (int count : groupCounts) product *= count;
+                this.combinations = product;
+                this.models = models;
+            }
+
+            int model(Rule rule, Neighbours neighbours, BlockState state) {
+                int meta = meta(state);
+                // without metaClasses every meta is one class: the table's first
+                Integer index = rule.metaClasses == null ? Integer.valueOf(0) : classIndex.get(rule.metaClass(meta));
+                if (index == null || groupCounts.length != rule.positions.length) return -1;
+                int combination = 0, stride = 1;
+                for (int i = 0; i < rule.positions.length; i++) {
+                    int[] p = rule.positions[i];
+                    BlockState neighbour = neighbours.get(p[0], p[1], p[2]);
+                    Group group = rule.groups[i].get(neighbour.getId());
+                    int g = group == null ? 0 : group.get(meta(neighbour));
+                    if (g < 0 || g >= groupCounts[i]) return -1;
+                    combination += g * stride;
+                    stride *= groupCounts[i];
+                }
+                long at = (long) index * combinations + combination;
+                return at < models.length ? models[(int) at] : -1;
+            }
+
+            static ModelTable parse(JsonObject json) {
+                int[] tableClasses = ints(json.getAsJsonArray("tableClasses"));
+                int[] groupCounts = ints(json.getAsJsonArray("groupCounts"));
+                JsonObject table = json.getAsJsonObject("table");
+                int bits = table.has("bits") ? table.get("bits").getAsInt() : 16;
+                java.nio.ByteBuffer data = java.nio.ByteBuffer.wrap(java.util.Base64.getDecoder().decode(table.get("data").getAsString()))
+                        .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                int[] models = new int[data.remaining() / (bits == 32 ? 4 : 2)];
+                for (int i = 0; i < models.length; i++) models[i] = bits == 32 ? data.getInt() : Short.toUnsignedInt(data.getShort());
+                return new ModelTable(tableClasses, groupCounts, models);
+            }
         }
 
         private static int[] ints(JsonArray array) {

@@ -7,8 +7,9 @@ Packs using these additions only work with this fork.
 ## Pack order
 
 The server (and later the singleplayer host) looks for client-exported packs in BlueMap's data folder (`bluemap-bta/`
-on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the exporter version, mods, block textures
-and video settings it was made with (`bta-extracted.zip`, the earlier name, still counts). With several, it loads the
+on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the pack's content (all files but
+`bluemap-bta-extract.json`; from pack format 43 on, earlier the client setup it was made with), so the same blocks
+exported again keep the name (`bta-extracted.zip`, the earliest name, still counts). With several, it loads the
 one that fits the BTA maps best (fewest server blocks missing from it, then fewest mods on both sides with different
 versions; see `BtaExtractedPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
 unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first:
@@ -99,6 +100,25 @@ combination. The blockstate gets one variant per combination, keyed by a made-up
 
 Packs higher in the order win per block. A variant the table can't produce falls back to the blockstate's `""`
 variant (the block alone). `BtaNeighbourRules`, `BlockStateModelRenderer.renderModel`.
+
+**Model tables** (pack format 43 on): one variant per combination gets big. Redstone wire has over a million
+combinations, which took more than a gigabyte of server memory. The exporter therefore writes the model of every
+combination as a table in the rule, and the blockstate only gets one variant per model, keyed `m=<model index>`:
+
+```json
+"tableClasses": [0, 3],
+"groupCounts": [2, 3, 3],
+"table": {"bits": 16, "data": "<base64>"}
+```
+
+- `tableClasses`: the meta classes the table covers, in its order (without `metaClasses`, every meta uses the first).
+- `groupCounts`: the number of groups per position.
+- `table`: unsigned little-endian values of `bits` (16 or 32) bits, the model index at
+  `classIndex * combinations + combination`. `combinations` is the product of `groupCounts`, and `combination` the
+  positions' groups in mixed radix, the first position least significant.
+
+A state the table can't resolve (unknown meta class, group out of range) gets `m=-1`, which falls back to the `""`
+variant. Rules without a table still use `n=` variants, so older packs keep working.
 
 **Thin fences** (`"thinFence": true`; BTA's panes: paper wall, chainlink and steel fence, and mod blocks drawn with
 `BlockModelGenericFenceThin`) also depend on blocks further away: a straight piece gets a post when any block of the
