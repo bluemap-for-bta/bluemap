@@ -66,6 +66,7 @@ public class StatusCommand {
         private final long lastTimeBusy;
 
         private final boolean isRunning, isPaused, isProcessing;
+        private final boolean btaPackMissing; // BlueMap for BTA: the maps use placeholder colours
         private final int workerThreadCount, pausePlayerCount;
 
         public Status() {
@@ -73,6 +74,7 @@ public class StatusCommand {
             RenderManager renderManager = plugin.getRenderManager();
 
             this.maps = blueMapService.getMaps();
+            this.btaPackMissing = blueMapService.isBtaPackMissing();
 
             this.renderQueue = renderManager.getScheduledRenderTasks();
             this.currentTask = renderManager.getCurrentRenderTask();
@@ -92,8 +94,23 @@ public class StatusCommand {
                     lines(
                             renderThreads(),
                             isProcessing ? activeTask() : null,
-                            mapSummary(isProcessing)
+                            mapSummary(isProcessing),
+                            btaPackMissing ? btaPackNotice() : null
                     )
+            );
+        }
+
+        private Component btaPackNotice() {
+            return lines(
+                    empty(),
+                    format("⚠ the map uses %",
+                            text("placeholder colours").color(HIGHLIGHT_COLOR)
+                    ).color(INFO_COLOR),
+                    details(BASE_COLOR, format(text("copy the % from a BTA client with the exporter mod to %, then run %"),
+                            text("bluemap-bta-resources-….zip").color(HIGHLIGHT_COLOR),
+                            text("bluemap-bta/").color(HIGHLIGHT_COLOR),
+                            command("/bluemap reload").color(HIGHLIGHT_COLOR)
+                    ))
             );
         }
 

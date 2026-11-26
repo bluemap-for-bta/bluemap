@@ -5,6 +5,7 @@
     <ControlBar />
     <div v-if="mapViewer.mapState !== 'loaded'" class="map-state-message">{{ $t("map." + mapViewer.mapState) }}</div>
     <MainMenu :menu="appState.menu" />
+    <BtaPackCard v-if="appState.btaResourcePack === false" />
   </div>
 </template>
 
@@ -13,6 +14,7 @@ import ControlBar from "./components/ControlBar/ControlBar.vue";
 import MainMenu from "./components/Menu/MainMenu.vue";
 import FreeFlightMobileControls from "./components/Controls/FreeFlightMobileControls.vue";
 import ZoomButtons from "./components/Controls/ZoomButtons.vue";
+import BtaPackCard from "./components/BtaPackCard.vue";
 
 export default {
   name: 'App',
@@ -20,7 +22,8 @@ export default {
     FreeFlightMobileControls,
     MainMenu,
     ControlBar,
-    ZoomButtons
+    ZoomButtons,
+    BtaPackCard
   },
   computed: {
     showMapMenu() {

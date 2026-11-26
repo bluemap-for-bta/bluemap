@@ -129,10 +129,10 @@ public class Plugin implements ServerEventListener {
     }
 
     public void load() throws IOException {
-        load(null);
+        load(null, null);
     }
 
-    private void load(@Nullable ResourcePack preloadedResourcePack) throws IOException {
+    private void load(@Nullable ResourcePack preloadedResourcePack, @Nullable String preloadedBtaPackId) throws IOException {
         loadingLock.lock();
         try {
             synchronized (this) {
@@ -190,6 +190,7 @@ public class Plugin implements ServerEventListener {
 
                 //create bluemap-service
                 blueMap = new BlueMapService(configManager, preloadedResourcePack);
+                if (preloadedResourcePack != null) blueMap.setPreloadedBtaPackId(preloadedBtaPackId);
 
                 //load resources
                 blueMap.getOrLoadResourcePack();
@@ -291,7 +292,8 @@ public class Plugin implements ServerEventListener {
                 RenderFocus.setPlayerRegions(this::playerRegions);
 
                 // BlueMap for BTA: colours follow the live world's season (before anything renders)
-                checkColorSeasons();
+                // and re-render maps that were rendered with another resource pack
+                checkColorSeasons(true);
 
                 //update webapp and settings
                 if (webappConfig.isEnabled())
@@ -454,24 +456,47 @@ public class Plugin implements ServerEventListener {
      * state, so a season change while the server was off is caught at the next start.
      */
     private synchronized void checkColorSeasons() {
+        checkColorSeasons(false);
+    }
+
+    /**
+     * @param checkPack also compare the resource pack each map was rendered with to the loaded one (at load only:
+     *                  the pack doesn't change while loaded). A map that needs a re-render for either reason is
+     *                  re-rendered once.
+     */
+    private synchronized void checkColorSeasons(boolean checkPack) {
         BlueMapService blueMap = this.blueMap;
         RenderManager renderManager = this.renderManager;
         if (blueMap == null || renderManager == null) return;
         try {
+            String packId = checkPack ? blueMap.getBtaPackId() : null;
             for (BmMap map : blueMap.getMaps().values()) {
                 if (!(map.getWorld() instanceof BtaWorld world)) continue;
-                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
-                if (season == null) continue;
-                if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
-
                 PluginState.MapState state = pluginState.getMapState(map);
-                String rendered = state.getBtaColorSeason();
-                if (season.id().equals(rendered)) continue;
-                state.setBtaColorSeason(season.id());
-                if (rendered == null || !state.isUpdateEnabled()) continue; // first run, or the map is frozen
+                List<String> reasons = new ArrayList<>();
 
-                Logger.global.logInfo("The season of map '" + map.getId() + "' changed (" + rendered + " -> " +
-                        season.id() + "), re-rendering it ...");
+                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
+                if (season != null) {
+                    if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
+                    String rendered = state.getBtaColorSeason();
+                    if (!season.id().equals(rendered)) {
+                        state.setBtaColorSeason(season.id());
+                        if (rendered != null) reasons.add("The season of map '" + map.getId() + "' changed (" +
+                                rendered + " -> " + season.id() + ")");
+                    }
+                }
+
+                if (packId != null) {
+                    String rendered = state.getBtaResourcePack();
+                    BtaPackChange.Action action = BtaPackChange.decide(rendered, packId);
+                    if (action != BtaPackChange.Action.NONE) state.setBtaResourcePack(packId);
+                    if (action == BtaPackChange.Action.RERENDER) reasons.add("The resource pack of map '" +
+                            map.getId() + "' changed (" + rendered + " -> " + packId + ")");
+                }
+
+                if (reasons.isEmpty() || !state.isUpdateEnabled()) continue; // nothing changed, or the map is frozen
+
+                Logger.global.logInfo(String.join("; ", reasons) + ", re-rendering it ...");
                 renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
             }
         } catch (RuntimeException ex) {
@@ -605,9 +630,10 @@ public class Plugin implements ServerEventListener {
 
                 // hold and reuse loaded resourcepack
                 ResourcePack preloadedResourcePack = this.blueMap.getResourcePack();
+                String preloadedBtaPackId = this.blueMap.getBtaPackId();
 
                 unload();
-                load(preloadedResourcePack);
+                load(preloadedResourcePack, preloadedBtaPackId);
 
             }
         } finally {

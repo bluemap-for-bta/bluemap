@@ -101,6 +101,14 @@ public class WebFilesManager {
         this.settings.playerUpdateInterval = playerUpdateInterval;
     }
 
+    /**
+     * BlueMap for BTA: whether a client-exported resource pack is loaded (false: placeholder colours, the web app
+     * shows its setup card). Kept in memory, so every later {@link #saveSettings()} writes the current value.
+     */
+    public void setBtaResourcePack(boolean btaResourcePack) {
+        this.settings.btaResourcePack = btaResourcePack;
+    }
+
     public void addFrom(WebappConfig webappConfig) {
         this.settings.addFrom(webappConfig);
     }
@@ -184,6 +192,8 @@ public class WebFilesManager {
         private boolean clientDecompression = false;
 
         private int playerUpdateInterval = 1000;
+
+        private boolean btaResourcePack = true;
 
         private Set<String> maps = new LinkedHashSet<>();
         private Set<String> scripts = new LinkedHashSet<>();

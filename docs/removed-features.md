@@ -81,7 +81,7 @@ General notes for restoring anything:
 - `BlueMapService` loads resources only from its pack roots: the `packs/` folder, mod jars, `defaultBlockstates.zip` and `resourceExtensions.zip`. Pack formats are fixed constants `RESOURCE_PACK_VERSION = 4` and `DATA_PACK_VERSION = 12` (upstream's earliest supported). They only decide which overlays apply. **Pending:** revisit them together with the BTA block namespace decision (Phase 2).
 - Removed config: the `acceptDownload` field in `CoreConfig` and the EULA/`accept-download` block in `core.conf`. Removed CLI option: `-v/--mc-version`. Removed handlers: the `MissingResourcesException` catch blocks in `Plugin.load()` and `BlueMapCLI.main`.
 
-**Things to know:** with no pack in `packs/`, BlueMap now starts and renders everything with missing textures instead of refusing to start. A clear "BTA resource pack missing" warning should be added when the extractor exists (Phase 4).
+**Things to know:** with no pack in `packs/`, BlueMap now starts and renders everything with missing textures instead of refusing to start. The "BTA resource pack missing" notice now exists: console warning, `/bluemap` status line and a web app card, see "Missing resource pack notice" in [bta-behaviour-changes.md](bta-behaviour-changes.md).
 
 ---
 

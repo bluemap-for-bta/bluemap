@@ -71,6 +71,16 @@ public class PluginState {
         private long lastFullUpdate = 0;
         private @Nullable String btaColorSeason = null; // BlueMap for BTA: the season the map was rendered with
 
+        private @Nullable String btaResourcePack = null; // BlueMap for BTA: the pack the map was rendered with ("none": placeholders)
+
+        public @Nullable String getBtaResourcePack() {
+            return btaResourcePack;
+        }
+
+        public void setBtaResourcePack(@Nullable String btaResourcePack) {
+            this.btaResourcePack = btaResourcePack;
+        }
+
         public @Nullable String getBtaColorSeason() {
             return btaColorSeason;
         }

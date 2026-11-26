@@ -86,3 +86,30 @@ On load, the client-exported pack (the best fit of the `bluemap-bta-resources-<h
 [bta-resource-pack.md](bta-resource-pack.md)) is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
 pack doesn't cover (drawn as flat colours) and mods installed on both sides with different versions are logged as
 warnings (`java` and `fabricloader` ignored, client-only mods not compared).
+
+## Missing resource pack notice
+
+When there are BTA maps and no client-exported pack was selected, the maps are drawn with the generated placeholder
+colours, and the admin is told in three places (`BlueMapService.isBtaPackMissing`):
+
+- **Console:** a WARNING at load and reload with the three setup steps (install the exporter mod in a BTA client, copy
+  `bluemap-bta/bluemap-bta-resources-<hash>.zip` to the server's `bluemap-bta/` folder, run `/bluemap reload`). A light
+  reload keeps the loaded resources and doesn't repeat it.
+- **`/bluemap` status:** a line "the map uses placeholder colours" with a short pointer to the steps.
+- **Web app:** the root `settings.json` has `"btaResourcePack": true|false` (false only in this case; it is true when a
+  pack is loaded, and an older `settings.json` without the field counts as true). The web app then shows a card over the
+  map with the steps. The map stays usable underneath. The card shows on every page load until a pack is installed;
+  Close hides it for that page view only. Text: `btaPack.*` in `lang/en.conf` (other languages fall back to English).
+  The flag lives in `WebFilesManager`'s settings, so every settings.json write (startup, reload, API changes) carries
+  the current value, whatever order the files and the resources are prepared in.
+
+## Automatic redraw when the pack changes
+
+Each BTA map stores in `pluginState.json` the pack it was rendered with (`btaResourcePack`: the pack's file name, or
+`none` for placeholders), like `btaColorSeason` for the season. At load and reload (`Plugin.checkColorSeasons`), a
+map whose stored value differs from the loaded pack is re-rendered completely through the normal queue (live updates
+near players still go first) and one INFO line per map is logged. Installing the pack, replacing it with a newer
+export, or removing it all trigger it. A stored value of null (maps from before this existed, and new maps) is just
+recorded, with no re-render: a new map renders fully anyway. If the season and the pack both changed, the map is
+re-rendered once. The stored value is updated when the re-render is scheduled, as for the season; a frozen map
+records the value without re-rendering. The decision is `BtaPackChange.decide`.

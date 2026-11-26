@@ -28,6 +28,7 @@ import de.bluecolored.bluemap.common.config.ConfigurationException;
 import de.bluecolored.bluemap.common.config.MapConfig;
 import de.bluecolored.bluemap.common.config.storage.StorageConfig;
 import de.bluecolored.bluemap.common.debug.StateDumper;
+import de.bluecolored.bluemap.common.plugin.BtaPackChange;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
@@ -77,6 +78,9 @@ public class BlueMapService implements Closeable {
     private final WebFilesManager webFilesManager;
 
     private ResourcePack resourcePack;
+    private BtaResourcePacks.@Nullable Selection btaSelection; // the pack chosen for this service (see resolveBtaSelection)
+    private boolean btaSelectionResolved = false;
+    private @Nullable String preloadedBtaPackId; // the id of the pack inside a preloaded resource pack
     private final Map<String, World> worlds;
     private final Map<String, BmMap> maps;
     private final Map<String, Storage> storages;
@@ -120,6 +124,7 @@ public class BlueMapService implements Closeable {
                 webFilesManager.setFrom(config.getMapConfigs());
             }
             webFilesManager.setPlayerUpdateInterval(config.getPluginConfig().getPlayerUpdateInterval());
+            webFilesManager.setBtaResourcePack(!isBtaPackMissing());
             webFilesManager.saveSettings();
 
         } catch (IOException ex) {
@@ -318,6 +323,7 @@ public class BlueMapService implements Closeable {
                 ResourcePack resourcePack = new ResourcePack(RESOURCE_PACK_VERSION);
                 resourcePack.loadResources(packRoots);
                 this.resourcePack = resourcePack;
+                this.webFilesManager.setBtaResourcePack(!isBtaPackMissing());
             } catch (IOException | RuntimeException e) {
                 throw new ConfigurationException("Failed to parse resources!\n" +
                         "Is one of your resource-packs corrupted?", e);
@@ -426,9 +432,42 @@ public class BlueMapService implements Closeable {
         return resourceExtensionsFile;
     }
 
-    /** BlueMap for BTA: the client-exported pack to load (best fit for the BTA maps, then newest), or null. */
-    private BtaResourcePacks.@Nullable Selection selectBtaResourcePack() {
-        return BtaResourcePacks.select(config.getCoreConfig().getData(), loadBtaRegistries().values());
+    /**
+     * BlueMap for BTA: the client-exported pack to load (best fit for the BTA maps, then newest), or null. Chosen
+     * once per service, so the pack that is loaded, logged and reported to the web app and the plugin state is
+     * always the same one.
+     */
+    private synchronized BtaResourcePacks.@Nullable Selection selectBtaResourcePack() {
+        if (!btaSelectionResolved) {
+            btaSelection = BtaResourcePacks.select(config.getCoreConfig().getData(), loadBtaRegistries().values());
+            btaSelectionResolved = true;
+        }
+        return btaSelection;
+    }
+
+    /** BlueMap for BTA: true if any configured map is a BTA map. */
+    public boolean hasBtaMaps() {
+        for (MapConfig mapConfig : config.getMapConfigs().values()) {
+            if (mapConfig.getLoader() == WorldLoaderType.BTA && mapConfig.getWorld() != null) return true;
+        }
+        return false;
+    }
+
+    /** BlueMap for BTA: which client-exported pack the maps are drawn with, see {@link BtaPackChange#packId}. */
+    public synchronized String getBtaPackId() {
+        if (preloadedBtaPackId != null) return preloadedBtaPackId;
+        BtaResourcePacks.Selection selection = selectBtaResourcePack();
+        return BtaPackChange.packId(selection == null ? null : selection.pack().getFileName().toString());
+    }
+
+    /** BlueMap for BTA: for a preloaded resource pack (light reload), the id of the pack it was loaded with. */
+    public synchronized void setPreloadedBtaPackId(@Nullable String id) {
+        this.preloadedBtaPackId = id;
+    }
+
+    /** BlueMap for BTA: true if there are BTA maps and they are drawn with the generated placeholder colours. */
+    public boolean isBtaPackMissing() {
+        return hasBtaMaps() && BtaPackChange.NO_PACK.equals(getBtaPackId());
     }
 
     /**
@@ -437,7 +476,10 @@ public class BlueMapService implements Closeable {
      */
     private void logBtaResourcePack() {
         BtaResourcePacks.Selection selection = selectBtaResourcePack();
-        if (selection == null) return;
+        if (selection == null) {
+            if (hasBtaMaps()) logBtaPackMissing();
+            return;
+        }
         Logger.global.logInfo("Using the BTA resource pack " + selection.pack().getFileName());
         for (String warning : selection.result().warnings()) Logger.global.logWarning(warning);
         if (!selection.unused().isEmpty()) {
@@ -446,6 +488,17 @@ public class BlueMapService implements Closeable {
             Logger.global.logInfo("Not used (a worse fit or older; delete them if you don't need them): " +
                     String.join(", ", names));
         }
+    }
+
+    private void logBtaPackMissing() {
+        Logger.global.logWarning("""
+                No BTA resource pack found: blocks show as placeholder colours until the server has its block pack.
+                The pack comes from your own BTA client, so the map looks exactly like your game, content mods included. To add it:
+                  1. In BTA: install the BlueMap for BTA Exporter mod and the server's content mods, start the game,
+                     and wait on the title screen until the export is done.
+                  2. Copy the new bluemap-bta-resources-<hash>.zip from the game's bluemap-bta folder into this server's
+                     bluemap-bta folder.
+                  3. On the server: run /bluemap reload. The map then redraws itself with the real blocks.""".stripIndent());
     }
 
     /** The registries of all BTA maps, by registry file; files that fail to load are skipped (the map reports it). */

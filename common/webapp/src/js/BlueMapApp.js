@@ -80,6 +80,7 @@ export class BlueMapApp {
          *      scripts: string[],
          *      styles: string[]
          *      clientDecompression: boolean,
+         *      btaResourcePack: boolean,
          *  }}
          **/
         this.settings = null;
@@ -108,7 +109,8 @@ export class BlueMapApp {
             screenshot: {
                 clipboard: true
             },
-            debug: false
+            debug: false,
+            btaResourcePack: true // BlueMap for BTA: false = no exported pack, show the setup card
         });
 
         // close SSE connection when the page is closed
@@ -145,6 +147,7 @@ export class BlueMapApp {
 
         // load settings
         await this.getSettings();
+        this.appState.btaResourcePack = this.settings.btaResourcePack !== false;
         this.mapControls.minDistance = this.settings.minZoomDistance;
         this.mapControls.maxDistance = this.settings.maxZoomDistance;
 
@@ -366,6 +369,7 @@ export class BlueMapApp {
                 scripts: [],
                 styles: [],
                 clientDecompression: false,
+                btaResourcePack: true,
                 ...loaded
             };
         }
