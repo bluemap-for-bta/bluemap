@@ -211,7 +211,7 @@ A rule may also have `attachments`: things drawn from saved data that aren't a f
 - **Pixels** (`"type": "pixels"`; flag patterns): the byte array at `path` holds a `width` x `height` image, `bits`
   per pixel, low bits first. Palette index 0 is empty; index i is the item in slot i-1 of the list `paletteList`
   (`paletteSlotKey`, `paletteIdKey`, `paletteDamageKey`): if it is item `paletteItem`, the colour is
-  `colors[<damage>]`. `surfaces` (by the value at `switchPath`, `switchDefault` when missing) are the quads the image
+  `colors[<damage>]`. `surfaces` (by the value at `switchPath`, `switchDefault` when missing; `"<meta>|<value>"` for a meta value whose look differs, e.g. a flag hung on a wall, tried first) are the quads the image
   covers, each `{"corners": [[x, y, z, u, v] x4]}` (block units, texture coordinates 0-1 over the image). Each run of
   equal pixels in a row becomes a quad in `texture` (white), coloured, just in front of the surface.
 

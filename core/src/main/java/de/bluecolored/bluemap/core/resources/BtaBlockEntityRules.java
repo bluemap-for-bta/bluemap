@@ -134,7 +134,7 @@ public class BtaBlockEntityRules {
             if (variant != null) out.accept(variant);
         }
         for (PixelsAttachment pixels : rule.pixels) {
-            Variant variant = pixels.variant(tileEntity, pack);
+            Variant variant = pixels.variant(tileEntity, resolvedState, pack);
             if (variant != null) out.accept(variant);
         }
     }
@@ -204,7 +204,7 @@ public class BtaBlockEntityRules {
             }
         }
 
-        @Nullable Variant variant(BtaCompound tileEntity, ResourcePack pack) {
+        @Nullable Variant variant(BtaCompound tileEntity, BlockState state, ResourcePack pack) {
             Object raw = tileEntity.get(path[path.length - 1]);
             if (!(raw instanceof byte[] packed)) return null;
             int perByte = 8 / bits, mask = (1 << bits) - 1;
@@ -218,9 +218,13 @@ public class BtaBlockEntityRules {
                 palette[slot + 1] = colors[item.getInt(damageKey, 0) & 15];
             }
             String switchValue = Rule.value(tileEntity, switchPath);
-            List<double[][]> faces = surfaces.get(switchValue != null ? switchValue : switchDefault);
+            if (switchValue == null) switchValue = switchDefault;
+            // a meta value that looks different (a flag on a wall) has surfaces of its own: "<meta>|<switch>"
+            String surfaceKey = state.getProperties().getOrDefault("meta", "0") + "|" + switchValue;
+            List<double[][]> faces = surfaces.get(surfaceKey);
+            if (faces == null) faces = surfaces.get(surfaceKey = switchValue);
             if (faces == null) return null;
-            String key = (switchValue != null ? switchValue : switchDefault) + "|" + Arrays.toString(palette) + "|" + Arrays.hashCode(packed) + "|" + packed.length;
+            String key = surfaceKey + "|" + Arrays.toString(palette) + "|" + Arrays.hashCode(packed) + "|" + packed.length;
             Variant cached = cache.get(key);
             if (cached != null) return cached;
             if (cache.size() > 4096) cache.clear();
