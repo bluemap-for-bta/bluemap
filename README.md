@@ -1,3 +1,5 @@
+![BlueMap for BTA](docs/assets/banner.png)
+
 > [!IMPORTANT]
 > **This is a work-in-progress fork, not official BlueMap.**
 >
@@ -9,6 +11,8 @@
 >
 > Upstream features removed from this fork are listed in [docs/removed-features.md](docs/removed-features.md).
 > Behaviour that differs from upstream: [docs/bta-behaviour-changes.md](docs/bta-behaviour-changes.md); BTA resource-pack additions: [docs/bta-resource-pack.md](docs/bta-resource-pack.md).
+>
+> **Licence and copyright:** files added by BlueMap for BTA (see [NOTICE.md](NOTICE.md)) are Copyright (c) 2026 BlueMap for BTA contributors; all other files are upstream BlueMap's. Both are MIT-licensed; the upstream [LICENSE](LICENSE) is unchanged.
 >
 > *The original BlueMap README follows.*
 

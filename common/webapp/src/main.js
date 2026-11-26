@@ -62,7 +62,7 @@ async function load() {
     document.body.innerHTML = `
     <div id="bm-app-err">
       <div>
-        <img src="assets/logo.png" alt="bluemap logo">
+        <img src="assets/icon.png" alt="BlueMap for BTA logo">
         <div class="bm-app-err-main">Failed to load BlueMap webapp!</div>
         <div class="bm-app-err-hint">Make sure you have <a href="https://get.webgl.org/webgl2/">WebGL2</a> enabled on your browser.</div>
       </div>
