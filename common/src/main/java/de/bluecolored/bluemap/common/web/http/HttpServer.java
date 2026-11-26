@@ -24,18 +24,29 @@
  */
 package de.bluecolored.bluemap.common.web.http;
 
+import de.bluecolored.bluemap.core.logger.Logger;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.io.IOException;
+import java.net.Socket;
 import java.nio.channels.SocketChannel;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class HttpServer extends Server {
+
+    /** How many accepted connections may wait for a free thread before new ones are dropped. */
+    static final int CONNECTION_QUEUE_CAPACITY = 128;
+    private static final long REJECT_WARNING_INTERVAL_MILLIS = 60_000;
+
+    private final AtomicLong lastRejectedWarning = new AtomicLong(0);
+    private final AtomicLong rejectedSinceWarning = new AtomicLong(0);
 
     @Getter @Setter
     private HttpRequestHandler requestHandler;
@@ -52,16 +63,17 @@ public class HttpServer extends Server {
     }
 
     /**
-     * Creates threads on demand up to {@code maxThreads}, queues connections beyond that,
-     * and releases threads that stay idle for a minute.
+     * Creates threads on demand up to {@code maxThreads}, queues up to {@code queueCapacity} connections beyond that,
+     * and rejects (throws {@link java.util.concurrent.RejectedExecutionException}) when the queue is full.
+     * Threads that stay idle for a minute are released.
      */
-    private static ExecutorService createConnectionExecutor(String name, int maxThreads) {
+    static ThreadPoolExecutor createConnectionExecutor(String name, int maxThreads, int queueCapacity) {
         int threads = Math.max(maxThreads, 1);
         AtomicInteger threadCounter = new AtomicInteger();
         ThreadPoolExecutor executor = new ThreadPoolExecutor(
                 threads, threads,
                 1, TimeUnit.MINUTES,
-                new LinkedBlockingQueue<>(),
+                new LinkedBlockingQueue<>(Math.max(queueCapacity, 1)),
                 runnable -> {
                     Thread thread = new Thread(runnable, name + "-Connection-" + threadCounter.getAndIncrement());
                     thread.setDaemon(true);
@@ -72,10 +84,33 @@ public class HttpServer extends Server {
         return executor;
     }
 
+    private static ExecutorService createConnectionExecutor(String name, int maxThreads) {
+        return createConnectionExecutor(name, maxThreads, CONNECTION_QUEUE_CAPACITY);
+    }
+
     @Override
     public void handleConnection(SocketChannel connection) throws IOException {
-        connection.socket().setSoTimeout(600000); // set a 10 min max idle timeout
-        executor.execute(new HttpConnection(connection.socket(), requestHandler));
+        Socket socket = connection.socket();
+        socket.setSoTimeout(HttpConnection.FIRST_REQUEST_TIMEOUT_MILLIS);
+        try {
+            executor.execute(new HttpConnection(socket, requestHandler));
+        } catch (RejectedExecutionException e) {
+            // all threads busy and the queue is full: drop the connection instead of queueing it forever
+            try {
+                socket.close();
+            } catch (IOException ignore) {}
+            warnRejected();
+        }
+    }
+
+    private void warnRejected() {
+        rejectedSinceWarning.incrementAndGet();
+        long now = System.currentTimeMillis();
+        long last = lastRejectedWarning.get();
+        if (now - last < REJECT_WARNING_INTERVAL_MILLIS || !lastRejectedWarning.compareAndSet(last, now)) return;
+        long count = rejectedSinceWarning.getAndSet(0);
+        Logger.global.logWarning("The webserver is overloaded (all connection threads busy, queue full): " +
+                count + " connection(s) dropped. Consider raising 'max-connection-threads' in webserver.conf.");
     }
 
 }

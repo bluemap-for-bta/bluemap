@@ -15,7 +15,10 @@ and removed features ([removed-features.md](removed-features.md)).
   waits until the queued or running task for it is done; the next one then re-renders only the chunks that changed.
 - **Content fingerprint** (`BtaRenderFingerprint`, `BtaRenderFingerprintRegion`). BTA re-saves loaded chunks without
   changes; chunks are compared by a hash of what the map shows (ignoring `TicksOnUnload`, `TicksList`, `Entities`),
-  so unchanged re-saves don't re-render.
+  so unchanged re-saves don't re-render. Each chunk's fingerprint is kept with the save timestamp it was computed for
+  (`BtaFingerprintStore`: in memory for recent regions, and in `<data>/bta-fingerprints/<world>/r.<x>.<z>.bin`,
+  8 KB per region), so only chunks BTA saved again are read; upstream only compares timestamps, and without the files
+  every chunk of the world would be read and parsed on the first full update after each start.
 - **Idle pause** (`plugin.conf` `pause-checks-while-empty`, default true). With nobody online, the periodic full
   update and region-file scan are paused; file-system events are still handled; resuming scans right away.
 
@@ -34,10 +37,14 @@ and removed features ([removed-features.md](removed-features.md)).
 ## Seasons
 
 A BTA map's colours follow its world's current season (see [bta-resource-pack.md](bta-resource-pack.md)). The
-server samples the season every second; when it differs from the one a map was rendered with (kept in
-`pluginState.json` as `bta-color-season`), the whole map is re-rendered through the normal queue (live updates
-near players still go first). BTA fades between two seasons' colour maps around each change; the map switches once
-instead. A season change while the server was off is caught at the next start. `Plugin.checkColorSeasons`.
+server samples the season every second and keeps the one each map was rendered with in `pluginState.json`
+(`bta-color-season`). An overworld season lasts 14 in-game days, about 4.7 hours of server time, so the whole map is
+not redrawn at each change (a big map would be redrawing most of the time). Instead the season is mixed into the
+chunk fingerprints (`BtaRenderFingerprintRegion`): after a change every chunk counts as changed, the regions around
+online players are updated right away, and the rest is redrawn in the new colours when its region is next updated
+(the regular full update, by default daily, or a change there). Far from players the map can show the previous
+season for a while. BTA fades between two seasons' colour maps around each change; the map switches once instead. A
+season change while the server was off is caught at the next start. `Plugin.checkColorSeasons`.
 
 ## Corner shading
 
@@ -59,8 +66,17 @@ Without the property nothing changes.
   extracted them when `index.html` was missing, so upgrades kept the old web app. Edits to shipped files are
   overwritten; other files are kept.
 - **Caching:** `webserver.conf` ships `Cache-Control: no-cache` (revalidate) and map files get ETags (304 when
-  unchanged); error responses are `no-store`, so a 404 (e.g. a player head requested before its download finished)
+  unchanged; the storage keeps no modification times, so the ETag is a checksum, computed only for stored files up to
+  2 MB, larger ones are streamed without ETag); error responses are `no-store`, so a 404 (e.g. a player head requested before its download finished)
   isn't cached for a day.
+- **Web server limits and rolling logs** (`HttpServer`, `HttpConnection`, `SseConnectionManager`, `Logger.file`).
+  Upstream serves each connection on a virtual thread; the Java 17 backport uses a thread pool
+  (`max-connection-threads`, 256), which about 40 viewers could fill with idle keep-alive connections and live
+  streams, leaving new connections queued with nothing in the log. Now: a connection that sends no request for 15 s
+  (30 s for its first) is closed; at most 128 live (SSE) streams, further ones get `503` and the web app polls instead;
+  at most 128 connections wait for a thread, beyond that they are closed with a warning in the log (once a minute).
+  The log files (`core.conf` and `webserver.conf` `log.file`) roll over at 5 MB and keep 3 files, named
+  `<file>.0` (newest), `.1`, `.2`; an older plain `<file>` is no longer written and can be deleted.
 - **Player markers:** names rendered as text, not HTML; BTA chat colours shown (`Player.getNameColor`, validated
   `#rrggbb`); player heads retried a few times when the skin isn't there yet.
 - **`player-update-interval`** (`plugin.conf`, ms, default 1000, min 100): how often player positions are sampled,
@@ -111,5 +127,18 @@ map whose stored value differs from the loaded pack is re-rendered completely th
 near players still go first) and one INFO line per map is logged. Installing the pack, replacing it with a newer
 export, or removing it all trigger it. A stored value of null (maps from before this existed, and new maps) is just
 recorded, with no re-render: a new map renders fully anyway. If the season and the pack both changed, the map is
-re-rendered once. The stored value is updated when the re-render is scheduled, as for the season; a frozen map
+re-rendered once. Packs are named by a hash of their content (see the exporter), so re-exporting the same blocks
+(e.g. after adding a client-only mod) keeps the name and causes no re-render. The stored value is updated when the re-render is scheduled, as for the season; a frozen map
 records the value without re-rendering. The decision is `BtaPackChange.decide`.
+
+## Memory
+
+- **Reload:** `Plugin.unload` drops the render manager, whose completed tasks referenced the old maps and with them
+  the old resource pack; upstream kept it until the new one was created, so a reload held two packs at once.
+- **Chunk cache:** BTA saves raw block arrays (12 KB per section). `BtaChunk` keeps a section's blocks as a palette
+  with one byte per block when it has at most 256 different states (nearly always), and light arrays that hold one
+  value throughout as just that value, so cached chunks are several times smaller.
+- **Sign text and flag pattern models** (`BtaBlockEntityRules`): built per distinct text or pattern, cached for at
+  most 256 entries and 2 minutes unused (before: up to 4096 per rule, kept until cleared). The flag cache key now
+  holds the whole pattern; a hash alone could have given two different flags the same picture.
+- **NBT:** a single list or array in chunk data may hold at most 2^20 entries, so a corrupt chunk can't allocate much.

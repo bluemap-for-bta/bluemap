@@ -39,8 +39,27 @@ import java.util.function.Consumer;
  */
 public class SseConnectionManager implements Closeable {
 
+    /** Default for how many live streams may be open at once; each one occupies a web server thread. */
+    public static final int DEFAULT_MAX_CONNECTIONS = 128;
+
     private final Set<SseConnection> connections = ConcurrentHashMap.newKeySet();
+    private final int maxConnections;
     private volatile boolean closed;
+
+    public SseConnectionManager() {
+        this(DEFAULT_MAX_CONNECTIONS);
+    }
+
+    public SseConnectionManager(int maxConnections) {
+        this.maxConnections = maxConnections;
+    }
+
+    /**
+     * True if no further connection is accepted.
+     */
+    public boolean isFull() {
+        return connections.size() >= maxConnections;
+    }
 
     // allow objects to listen for when the connection count transitions between 0 and non-0
     private final Set<Consumer<Boolean>> hasConnectionsListeners = ConcurrentHashMap.newKeySet();
@@ -61,13 +80,17 @@ public class SseConnectionManager implements Closeable {
      */
     public void handleConnection(OutputStream out) throws IOException {
         SseConnection connection = new SseConnection();
-        add(connection);
+        if (!add(connection)) return; // full (lost a race with isFull) or closed: end the stream, the client falls back
         connection.run(out);
     }
 
-    public void add(SseConnection connection) {
+    /**
+     * Registers the connection. Returns false (without registering) if the connection limit is reached.
+     */
+    public boolean add(SseConnection connection) {
         boolean fire;
         synchronized (this) {
+            if (connections.size() >= maxConnections) return false;
             fire = connections.isEmpty();
             if (connections.add(connection)) {
                 if (!connection.setOnClose(() -> remove(connection))){
@@ -78,6 +101,7 @@ public class SseConnectionManager implements Closeable {
             }
         }
         if (fire) notifyHasConnections(true);
+        return true;
     }
 
     public void remove(SseConnection connection) {

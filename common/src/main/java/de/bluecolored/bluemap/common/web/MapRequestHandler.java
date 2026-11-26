@@ -73,6 +73,14 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
 
         if (useSSE) {
             register("live/sse", "", unused -> {
+                // each live stream holds a server thread: beyond the cap the web app falls back to polling
+                if (sseConnections.isFull()) {
+                    HttpResponse full = new HttpResponse(HttpStatusCode.SERVICE_UNAVAILABLE);
+                    full.setHeader("Retry-After", "60");
+                    full.setHeader("Cache-Control", "no-store");
+                    return full;
+                }
+
                 HttpResponse response = new HttpResponse(HttpStatusCode.OK);
                 response.setHeader("Content-Type", "text/event-stream");
                 response.setHeader("Cache-Control", "no-store");

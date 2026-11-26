@@ -144,10 +144,26 @@ public abstract class Logger implements AutoCloseable {
         return file(path, format, true);
     }
 
-    public static Logger file(Path path, @Nullable String format, boolean append) throws IOException {
-        Files.createDirectories(path.getParent());
+    /** Size limit of one log file, in bytes. */
+    public static final int FILE_LOG_LIMIT_BYTES = 5 * 1024 * 1024;
 
-        FileHandler fileHandler = new FileHandler(path.toString(), append);
+    /** Number of log files kept: the current one and the older ones it rolled over from ({@code name.log.0}, {@code .1}, ...). */
+    public static final int FILE_LOG_COUNT = 3;
+
+    public static Logger file(Path path, @Nullable String format, boolean append) throws IOException {
+        return file(path, format, append, FILE_LOG_LIMIT_BYTES, FILE_LOG_COUNT);
+    }
+
+    /**
+     * Creates a rolling file logger: when a file reaches {@code limitBytes}, the next of {@code count} files is used,
+     * overwriting the oldest. With count above 1, files are named {@code <path>.0}, {@code <path>.1}, ... (newest is .0).
+     */
+    public static Logger file(Path path, @Nullable String format, boolean append, int limitBytes, int count) throws IOException {
+        Files.createDirectories(path.toAbsolutePath().getParent());
+
+        // FileHandler treats % in the pattern specially (%g, %t, %h, %u): escape any in the path
+        String pattern = path.toString().replace("%", "%%");
+        FileHandler fileHandler = new FileHandler(pattern, limitBytes, count, append);
         fileHandler.setFormatter(format == null ? new LogFormatter() : new LogFormatter(format));
 
         java.util.logging.Logger javaLogger = java.util.logging.Logger.getAnonymousLogger();

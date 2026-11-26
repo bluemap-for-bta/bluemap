@@ -106,16 +106,37 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
     }
 
     /**
+     * Largest stored (compressed) item that is buffered to compute an ETag. Larger items are streamed without one.
+     */
+    static final int MAX_ETAG_BYTES = 2 * 1024 * 1024;
+
+    private static HttpResponse respond(CompressedInputStream in, HttpResponse response, HttpRequest request, boolean requestGzipped) throws IOException {
+        return respond(in, response, request, requestGzipped, MAX_ETAG_BYTES);
+    }
+
+    /**
      * Answers with the item, or with 304 Not Modified if the browser already has this version. The storage doesn't
      * record modification times, so the ETag is a checksum of the stored (compressed) bytes. This lets browsers
      * revalidate cheaply with the default "Cache-Control: no-cache" (see webserver.conf).
+     * <p>
+     * At most {@code maxEtagBytes} are buffered for that; a larger item is streamed without an ETag (always 200).
      */
-    private static HttpResponse respond(CompressedInputStream in, HttpResponse response, HttpRequest request, boolean requestGzipped) throws IOException {
+    static HttpResponse respond(CompressedInputStream in, HttpResponse response, HttpRequest request, boolean requestGzipped, int maxEtagBytes) throws IOException {
         Compression compression = in.getCompression();
         byte[] bytes;
-        try (in) {
-            bytes = in.readAllBytes();
+        try {
+            bytes = in.readNBytes(maxEtagBytes + 1);
+        } catch (IOException | RuntimeException e) {
+            try { in.close(); } catch (IOException ignore) {}
+            throw e;
         }
+
+        if (bytes.length > maxEtagBytes) {
+            // too big to buffer: stream it (the buffered start followed by the rest), no validator
+            InputStream whole = new SequenceInputStream(new ByteArrayInputStream(bytes), in);
+            return writeToResponse(new CompressedInputStream(whole, compression), response, request, requestGzipped);
+        }
+        in.close();
 
         CRC32 crc = new CRC32();
         crc.update(bytes);

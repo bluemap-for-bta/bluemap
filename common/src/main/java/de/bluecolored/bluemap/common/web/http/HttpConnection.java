@@ -36,6 +36,11 @@ import java.net.SocketTimeoutException;
 
 public class HttpConnection implements Runnable {
 
+    /** How long a new connection may take to send its first request. */
+    public static final int FIRST_REQUEST_TIMEOUT_MILLIS = 30_000;
+    /** How long a kept-alive connection may stay idle between two requests before it is closed. */
+    public static final int KEEP_ALIVE_TIMEOUT_MILLIS = 15_000;
+
     private final Socket socket;
     private final HttpRequestInputStream requestIn;
     private final HttpResponseOutputStream responseOut;
@@ -58,6 +63,7 @@ public class HttpConnection implements Runnable {
                 try (HttpResponse response = requestHandler.handle(request)) {
                     responseOut.write(response);
                 }
+                socket.setSoTimeout(KEEP_ALIVE_TIMEOUT_MILLIS);
             }
         } catch (EOFException | SocketTimeoutException ignore) {
             // ignore known exceptions that happen when browsers or us close the connection
