@@ -119,6 +119,40 @@ public class BtaNeighbourRulesTest {
     }
 
     @Test
+    public void clustersCompactTheTable(@TempDir Path dir) throws IOException {
+        // positions 0 and 2 form one cluster (2 x 2 groups -> 2 classes: "either connects"), position 1 another
+        // (3 groups -> 2 classes in meta class 5, 3 in meta class 9); entry i holds model 100 + i
+        java.nio.ByteBuffer data = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < 12; i++) data.putShort((short) (100 + i));
+        String table = java.util.Base64.getEncoder().encodeToString(data.array());
+        BtaNeighbourRules rules = load(dir, """
+                {"minecraft:block/fence": {
+                  "positions": [[-1, 0, 0], [0, 1, 0], [1, 0, 0]],
+                  "metaClasses": [5, 9],
+                  "groups": [{"minecraft:block/planks": 1}, {"minecraft:block/planks": 1, "minecraft:block/repeater": 2}, {"minecraft:block/planks": 1}],
+                  "tableClasses": [5, 9], "groupCounts": [2, 3, 2],
+                  "clusters": [{"positions": [0, 2], "classCount": 2, "classes": [[0, 1, 1, 1], [0, 1, 1, 1]]},
+                               {"positions": [1], "classCount": 3, "classes": [[0, 1, 1], [0, 1, 2]]}],
+                  "table": {"bits": 16, "data": "%s"}
+                }}
+                """.formatted(table));
+        Map<String, BlockState> world = new HashMap<>();
+        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
+                world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
+        BtaNeighbourRules.Rule rule = rules.getRule(FENCE);
+        assertNotNull(rule);
+
+        assertEquals("100", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        world.put("1,0,0", state(PLANKS, 0));                  // first cluster class 1: + 1
+        assertEquals("101", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        world.put("-1,0,0", state(PLANKS, 0));                 // still class 1
+        assertEquals("101", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        world.put("0,1,0", state(REPEATER, 0));                // second cluster: class 1 in meta class 5 (+ 2)
+        assertEquals("103", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("111", rule.resolve(neighbours, state(FENCE, 1)).getProperties().get("m")); // class 2 in 9: 6 + 1 + 4
+    }
+
+    @Test
     public void thinFenceFollowsBtaRule(@TempDir Path dir) throws IOException {
         Key pane = Key.parse("minecraft:block/fence_steel");
         BtaNeighbourRules rules = load(dir, """

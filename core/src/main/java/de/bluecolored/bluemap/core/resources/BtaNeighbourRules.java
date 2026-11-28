@@ -59,7 +59,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code classIndex} is the meta class's place in {@code tableClasses}, {@code combinations} the product of
  * {@code groupCounts}, and {@code combination} the groups in mixed radix (first position least significant). A state
  * the table can't resolve (unknown class, group out of range) gets {@code m=-1}, so the blockstate's fallback applies.
- * This keeps blocks with very many combinations (redstone wire: over a million) small in memory.
+ * With {@code "clusters": [{"positions": [0, 1, 2], "classCount": 3, "classes": [[0, 1, ...], ...]}, ...]} the table
+ * is compacted: each cluster's positions (indices into {@code positions}; every position is in one cluster) give an
+ * assignment, their groups in mixed radix (first position least significant), {@code classes[classIndex][assignment]}
+ * its class, and {@code combination} is the clusters' classes in mixed radix by {@code classCount} (first cluster
+ * least significant), {@code combinations} the product of the class counts. Redstone wire: 81 per power level
+ * instead of 104,976 (each side is not connected, flat or climbing).
  * {@code "thinFence"}: BTA's thin fences (panes: paper wall, chainlink and steel fence; {@code
  * BlockModelGenericFenceThin}) also depend on the blocks above and below, further than the positions reach. For
  * them the state is made up with BTA's own rule instead: the four positions are the sides (a neighbour in a group
@@ -279,14 +284,26 @@ public class BtaNeighbourRules {
             private final int combinations;
             private final int[] models;
             private final Map<Integer, BlockState> states = new ConcurrentHashMap<>();
+            // compacted table (see the class comment), else null
+            private final int @Nullable [][] clusters;
+            private final int @Nullable [] classCounts;
+            private final int @Nullable [][][] classes; // [classIndex][cluster][assignment]
 
             ModelTable(int[] tableClasses, int[] groupCounts, int[] models) {
+                this(tableClasses, groupCounts, models, null, null, null);
+            }
+
+            ModelTable(int[] tableClasses, int[] groupCounts, int[] models,
+                       int @Nullable [][] clusters, int @Nullable [] classCounts, int @Nullable [][][] classes) {
                 for (int i = 0; i < tableClasses.length; i++) classIndex.putIfAbsent(tableClasses[i], i);
                 this.groupCounts = groupCounts;
                 int product = 1;
-                for (int count : groupCounts) product *= count;
+                for (int count : clusters == null ? groupCounts : classCounts) product *= count;
                 this.combinations = product;
                 this.models = models;
+                this.clusters = clusters;
+                this.classCounts = classCounts;
+                this.classes = classes;
             }
 
             int model(Rule rule, Neighbours neighbours, BlockState state) {
@@ -294,15 +311,34 @@ public class BtaNeighbourRules {
                 // without metaClasses every meta is one class: the table's first
                 Integer index = rule.metaClasses == null ? Integer.valueOf(0) : classIndex.get(rule.metaClass(meta));
                 if (index == null || groupCounts.length != rule.positions.length) return -1;
-                int combination = 0, stride = 1;
+                int[] groups = new int[rule.positions.length];
                 for (int i = 0; i < rule.positions.length; i++) {
                     int[] p = rule.positions[i];
                     BlockState neighbour = neighbours.get(p[0], p[1], p[2]);
                     Group group = rule.groups[i].get(neighbour.getId());
                     int g = group == null ? 0 : group.get(meta(neighbour));
                     if (g < 0 || g >= groupCounts[i]) return -1;
-                    combination += g * stride;
-                    stride *= groupCounts[i];
+                    groups[i] = g;
+                }
+                int combination = 0, stride = 1;
+                if (clusters == null) {
+                    for (int i = 0; i < groups.length; i++) {
+                        combination += groups[i] * stride;
+                        stride *= groupCounts[i];
+                    }
+                } else {
+                    if (index >= classes.length) return -1;
+                    for (int c = 0; c < clusters.length; c++) {
+                        int assignment = 0, s = 1;
+                        for (int i : clusters[c]) {
+                            assignment += groups[i] * s;
+                            s *= groupCounts[i];
+                        }
+                        int[] classOf = classes[index][c];
+                        if (assignment >= classOf.length) return -1;
+                        combination += classOf[assignment] * stride;
+                        stride *= classCounts[c];
+                    }
                 }
                 long at = (long) index * combinations + combination;
                 return at < models.length ? models[(int) at] : -1;
@@ -317,7 +353,27 @@ public class BtaNeighbourRules {
                         .order(java.nio.ByteOrder.LITTLE_ENDIAN);
                 int[] models = new int[data.remaining() / (bits == 32 ? 4 : 2)];
                 for (int i = 0; i < models.length; i++) models[i] = bits == 32 ? data.getInt() : Short.toUnsignedInt(data.getShort());
-                return new ModelTable(tableClasses, groupCounts, models);
+                if (!json.has("clusters")) return new ModelTable(tableClasses, groupCounts, models);
+                JsonArray clustersJson = json.getAsJsonArray("clusters");
+                int[][] clusters = new int[clustersJson.size()][];
+                int[] classCounts = new int[clusters.length];
+                int[][][] classes = new int[tableClasses.length][clusters.length][];
+                for (int c = 0; c < clusters.length; c++) {
+                    JsonObject cluster = clustersJson.get(c).getAsJsonObject();
+                    clusters[c] = ints(cluster.getAsJsonArray("positions"));
+                    for (int i : clusters[c]) {
+                        if (i < 0 || i >= groupCounts.length) throw new IllegalArgumentException("cluster position out of range: " + i);
+                    }
+                    classCounts[c] = cluster.get("classCount").getAsInt();
+                    JsonArray byClass = cluster.getAsJsonArray("classes");
+                    for (int k = 0; k < tableClasses.length; k++) {
+                        classes[k][c] = ints(byClass.get(Math.min(k, byClass.size() - 1)).getAsJsonArray());
+                        for (int v : classes[k][c]) {
+                            if (v < 0 || v >= classCounts[c]) throw new IllegalArgumentException("class out of range: " + v);
+                        }
+                    }
+                }
+                return new ModelTable(tableClasses, groupCounts, models, clusters, classCounts, classes);
             }
         }
 
