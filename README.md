@@ -5,7 +5,7 @@
 >
 > This is the engine of **BlueMap for BTA**. It adapts [BlueMap](https://github.com/BlueMap-Minecraft/BlueMap) 5.29 (MIT) for [Better than Adventure!](https://www.betterthanadventure.net/) 8.0.1 servers (singleplayer worlds later), running on Java 17. It ships inside the BlueMap for BTA server mod. It is not affiliated with or endorsed by the BlueMap or Better than Adventure projects. Please don't report issues from this fork to them.
 >
-> **Status:** approaching 1.0 (server). Not released yet.
+> **Status:** first release, 0.1.0 (server). Singleplayer support is planned.
 >
 > **AI disclosure:** this fork is being developed with assistance from Claude, an AI model by Anthropic.
 >
