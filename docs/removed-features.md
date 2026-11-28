@@ -127,3 +127,17 @@ General notes for restoring anything:
 
 **To restore:** switch `PlayerMarker.updateFromData` back to `innerHTML`, but only for names from a trusted provider; never for BTA nicknames.
 
+
+---
+
+## GitHub automation (release build, Docker image, CodeQL, Dependabot, issue templates)
+
+**Changed in:** commit "CI: tests only; issues go to bluemap-bta".
+
+**What it did:** upstream's `.github/` folder built the release jars for every platform and pushed a Docker image to the repository's container registry on every push (`workflows/build.yml`), ran GitHub's CodeQL code scanning (`workflows/codeql.yml`), let Dependabot open dependency-update pull requests (`dependabot.yml`), and sent issue reporters to BlueMap's Discord and contribution guide (`ISSUE_TEMPLATE/`, `CONTRIBUTING.md`).
+
+**Why removed:** this fork's jars are built in the `bluemap-bta` repository, which includes the fork (its CI builds and drafts releases); a Docker image of the BlueMap CLI isn't something this fork publishes; CodeQL's automatic build can't build the fork alone (it needs BlueNBT next to it); dependency updates are made by hand, per BTA version; and problems with this fork must not go to upstream BlueMap.
+
+**Now:** `workflows/build.yml` runs `spotlessCheck` and the core and common tests on every push and pull request, with the BlueNBT fork checked out next to the fork. `ISSUE_TEMPLATE/config.yml` points to `bluemap-for-bta/bluemap-bta`'s issues. The translation checker (`workflows/translation-checker.yml`) is upstream's, unchanged.
+
+**To restore:** `git checkout v5.29 -- .github/`, then remove the Docker job (or point it at a registry you own) and adjust the build job to check out BlueNBT next to the fork, as the current `build.yml` does.

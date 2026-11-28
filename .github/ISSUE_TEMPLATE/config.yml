@@ -1,5 +1,7 @@
+# BlueMap for BTA: issues for the whole project (this fork included) go to the mod's repository. Please don't
+# report problems with this fork to upstream BlueMap.
 blank_issues_enabled: false
 contact_links:
-  - name: Suggestion or Question
-    url: https://bluecolo.red/map-discord
-    about: You have a suggestion, a question or a problem that is not a bug? Please use our discord-server for this! :)
+  - name: Report a problem or suggest something
+    url: https://github.com/bluemap-for-bta/bluemap-bta/issues
+    about: BlueMap for BTA's issues are collected in the bluemap-bta repository.
