@@ -37,6 +37,13 @@ public class BlockState {
 
     private Variants variants = null;
     private Multipart multipart = null;
+    /**
+     * BlueMap for BTA: a y rotation (degrees) by meta value, applied to every variant the block uses, e.g.
+     * {@code {"22.5": "1|17|33", "45": "2|18|34"}}: a sign or statue's parts are then listed once, not once per facing.
+     */
+    @com.google.gson.annotations.SerializedName("btaYRotation") // the resource Gson otherwise expects bta_y_rotation
+    private java.util.Map<String, String> btaYRotation = null;
+    private transient float @Nullable [] yRotationByMeta;
 
     public BlockState(Variants variants){
         this.variants = variants;
@@ -62,8 +69,44 @@ public class BlockState {
     }
 
     public void forEach(de.bluecolored.bluemap.core.world.BlockState blockState, int x, int y, int z, Consumer<Variant> consumer) {
+        float rotation = yRotation(blockState);
+        if (rotation != 0) {
+            Consumer<Variant> plain = consumer;
+            consumer = variant -> plain.accept(variant.rotatedY(rotation));
+        }
         if (variants != null) variants.forEach(blockState, x, y, z, consumer);
         if (multipart != null) multipart.forEach(blockState, x, y, z, consumer);
+    }
+
+    private float yRotation(de.bluecolored.bluemap.core.world.BlockState blockState) {
+        if (btaYRotation == null) return 0;
+        float[] byMeta = yRotationByMeta;
+        if (byMeta == null) {
+            byMeta = new float[256];
+            for (java.util.Map.Entry<String, String> e : btaYRotation.entrySet()) {
+                float angle;
+                try {
+                    angle = Float.parseFloat(e.getKey());
+                } catch (NumberFormatException ex) {
+                    continue;
+                }
+                for (String meta : e.getValue().split("\\|")) {
+                    try {
+                        int m = Integer.parseInt(meta.trim());
+                        if (m >= 0 && m < byMeta.length) byMeta[m] = angle;
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+            yRotationByMeta = byMeta;
+        }
+        String meta = blockState.getProperties().get("meta");
+        if (meta == null) return 0;
+        try {
+            int m = Integer.parseInt(meta);
+            return m >= 0 && m < byMeta.length ? byMeta[m] : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
 }

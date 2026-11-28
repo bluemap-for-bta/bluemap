@@ -37,7 +37,11 @@ import lombok.NoArgsConstructor;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 @SuppressWarnings("FieldMayBeFinal")
@@ -56,11 +60,82 @@ public class Multipart {
     }
 
     public void forEach(BlockState blockState, int x, int y, int z, Consumer<Variant> consumer) {
-        for (VariantSet part : parts) {
-            if (part.getCondition().matches(blockState)) {
-                part.forEach(x, y, z, consumer);
+        Index index = index();
+        if (index.key == null) {
+            for (VariantSet part : parts) {
+                if (part.getCondition().matches(blockState)) {
+                    part.forEach(x, y, z, consumer);
+                }
+            }
+            return;
+        }
+        // the parts that can match: those without a condition on the key, and those listing the block's value (both
+        // ascending, merged so the parts keep their order)
+        String value = blockState.getProperties().get(index.key);
+        int[] always = index.always, listed = value == null ? NONE : index.byValue.getOrDefault(value, NONE);
+        int a = 0, l = 0;
+        while (a < always.length || l < listed.length) {
+            int i = l >= listed.length || (a < always.length && always[a] < listed[l]) ? always[a++] : listed[l++];
+            VariantSet part = parts[i];
+            if (part.getCondition().matches(blockState)) part.forEach(x, y, z, consumer);
+        }
+    }
+
+    /**
+     * BlueMap for BTA: the parts by the value of one property, so a block with many parts (a flower jar has one per
+     * plant, a statue hundreds of armour pieces) only tests those that can match: the property whose largest set of
+     * candidates is smallest. Built on first use; blocks with few parts keep the plain loop.
+     */
+    private record Index(String key, Map<String, int[]> byValue, int[] always) {}
+
+    private static final int[] NONE = new int[0];
+    private static final int INDEX_MIN_PARTS = 32;
+    private transient volatile Index index;
+
+    private Index index() {
+        Index index = this.index;
+        if (index != null) return index;
+        index = new Index(null, Map.of(), NONE);
+        if (parts.length >= INDEX_MIN_PARTS) {
+            Map<String, Map<String, List<Integer>>> byKey = new HashMap<>();
+            for (int i = 0; i < parts.length; i++) {
+                for (Map.Entry<String, Set<String>> e : terms(parts[i].getCondition()).entrySet()) {
+                    Map<String, List<Integer>> byValue = byKey.computeIfAbsent(e.getKey(), k -> new HashMap<>());
+                    for (String v : e.getValue()) byValue.computeIfAbsent(v, k -> new ArrayList<>()).add(i);
+                }
+            }
+            int best = parts.length;
+            for (Map.Entry<String, Map<String, List<Integer>>> e : byKey.entrySet()) {
+                Set<Integer> listed = new HashSet<>();
+                int largest = 0;
+                for (List<Integer> l : e.getValue().values()) {
+                    listed.addAll(l);
+                    largest = Math.max(largest, l.size());
+                }
+                int cost = parts.length - listed.size() + largest;
+                if (cost < best) {
+                    best = cost;
+                    Map<String, int[]> byValue = new HashMap<>();
+                    e.getValue().forEach((v, l) -> byValue.put(v, l.stream().mapToInt(Integer::intValue).toArray()));
+                    int[] always = java.util.stream.IntStream.range(0, parts.length).filter(i -> !listed.contains(i)).toArray();
+                    index = new Index(e.getKey(), byValue, always);
+                }
             }
         }
+        this.index = index;
+        return index;
+    }
+
+    /** The values a condition requires per property, for the properties it names directly (in an AND, or alone). */
+    private static Map<String, Set<String>> terms(BlockStateCondition condition) {
+        Map<String, Set<String>> out = new HashMap<>();
+        BlockStateCondition[] all = condition instanceof BlockStateCondition.And and
+                ? and.conditions : new BlockStateCondition[] {condition};
+        for (BlockStateCondition c : all) {
+            if (c instanceof BlockStateCondition.Property p) out.put(p.getKey(), Set.of(p.getValue()));
+            else if (c instanceof BlockStateCondition.PropertySet p) out.put(p.getKey(), p.getPossibleValues());
+        }
+        return out;
     }
 
     static class Adapter extends AbstractTypeAdapterFactory<Multipart> {
@@ -135,6 +210,8 @@ public class Multipart {
             }
             in.endObject();
 
+            // BlueMap for BTA: an empty "when" applies always (as in Minecraft); and() needs at least one condition
+            if (andConditions.isEmpty()) return BlockStateCondition.all();
             return BlockStateCondition.and(andConditions.toArray(new BlockStateCondition[0]));
         }
 

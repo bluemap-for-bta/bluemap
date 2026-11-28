@@ -82,6 +82,34 @@ public class Variant {
         this.transformMatrix = transformMatrix;
     }
 
+    /**
+     * BlueMap for BTA: this variant turned about the block's centre by {@code angle} degrees around y, after its own
+     * transform (a rotation the blockstate applies to all of a block's parts by meta, see {@link BlockState}). Cached:
+     * a block only has a few rotations.
+     */
+    public Variant rotatedY(float angle) {
+        java.util.Map<Float, Variant> cache = rotated;
+        if (cache == null) {
+            synchronized (this) {
+                if (rotated == null) rotated = new java.util.concurrent.ConcurrentHashMap<>(4);
+                cache = rotated;
+            }
+        }
+        return cache.computeIfAbsent(angle, a -> {
+            MatrixM4f matrix = new MatrixM4f().copy(transformMatrix)
+                    .translate(-0.5f, -0.5f, -0.5f)
+                    .rotateYXZ(0, -a, 0)
+                    .translate(0.5f, 0.5f, 0.5f);
+            Variant out = new Variant(model, matrix);
+            out.renderer = renderer;
+            out.uvlock = uvlock;
+            out.weight = weight;
+            return out;
+        });
+    }
+
+    private transient volatile java.util.Map<Float, Variant> rotated;
+
     @PostDeserialize
     private void init() {
         this.transformed = x != 0 || y != 0 || z != 0;

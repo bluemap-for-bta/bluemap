@@ -9,7 +9,11 @@ Packs using these additions only work with this fork.
 The server (and later the singleplayer host) looks for client-exported packs in BlueMap's data folder (`bluemap-bta/`
 on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the pack's content (all files but
 `bluemap-bta-extract.json`; from pack format 43 on, earlier the client setup it was made with), so the same blocks
-exported again keep the name (`bta-extracted.zip`, the earliest name, still counts). With several, it loads the
+exported again keep the name (`bta-extracted.zip`, the earliest name, still counts). For that the export is made
+repeatable: lists are written in a fixed order (blocks and jar plants by id), random rolls during a recording start
+from a fixed seed, and the client's tick counter (`Minecraft.ticksRan`) reads 0 while a look is recorded, so looks
+animated by it (colour cycles, e.g. the Aether's jebber orb) are recorded at their first frame. Looks animated by the
+system clock still differ between exports; they rename the pack but draw the same blocks. With several, it loads the
 one that fits the BTA maps best (fewest server blocks missing from it, then fewest mods on both sides with different
 versions; see `BtaExtractedPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
 unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first:
@@ -120,6 +124,32 @@ combination as a table in the rule, and the blockstate only gets one variant per
 A state the table can't resolve (unknown meta class, group out of range) gets `m=-1`, which falls back to the `""`
 variant. Rules without a table still use `n=` variants, so older packs keep working.
 
+**Compacted tables** (pack format 44 on): with `clusters`, the table is indexed by classes instead of groups. Each
+cluster is a set of positions whose groups together only matter through a few classes:
+
+```json
+"clusters": [{"positions": [0, 1, 2], "classCount": 3, "classes": [[0, 1, 2, 1, ...], ...]}, ...]
+```
+
+- `positions`: indices into `positions`; every position is in exactly one cluster.
+- `classes[classIndex][assignment]`: the class of the cluster's groups (`assignment` is its positions' groups in mixed
+  radix, the first position least significant), per meta class, as in `tableClasses`.
+- `combinations` is then the product of the `classCount`s, and `combination` the clusters' classes in mixed radix
+  (the first cluster least significant).
+
+Redstone wire: its 12 positions are four sides (below, level, above), each only "not connected", "flat" or
+"climbing" per power level, so the table has 81 entries per power level instead of 104,976 (1,296 instead of
+1,679,616; about 3 KB instead of 4.5 MB of JSON). How the exporter gets there:
+
+- **BTA's own redstone wire** (in every pack) skips most of the rendering: the classes of each side are found against
+  the other sides' representatives until nothing changes, and only those combinations are rendered (27,216 instead
+  of 1.68 million; `NeighbourTable.refine`). This relies on BTA's wire depending on each side alone, which was
+  checked against its full table for BTA 8.0.1: every one of the 1.68 million combinations matches. Its grouping
+  still renders every power level (an unpowered wire reacts to powered and unpowered neighbours differently).
+- **Every other block** (mods included) has all combinations rendered, as nothing can be assumed about it. The
+  finished table is then compacted exactly (`NeighbourTable.factor`: clusters are merged while that makes the table
+  smaller, and the result is checked against every entry); if nothing is gained, the plain table is written.
+
 **Thin fences** (`"thinFence": true`; BTA's panes: paper wall, chainlink and steel fence, and mod blocks drawn with
 `BlockModelGenericFenceThin`) also depend on blocks further away: a straight piece gets a post when any block of the
 same kind in its vertical run isn't straight, and a side shows its "top" look unless the same block above connects
@@ -202,12 +232,24 @@ The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
 
 The block's blockstate is then a multipart one keyed by `meta` and these properties. A field that only adds to the
 look (a sign picture) is a part of its own; a field that changes it (a statue pose, a spawner mob) has a whole model
-per value:
+per value. Each part is listed once (pack format 44 on): the facing is applied to all of a block's parts by meta
+(`btaYRotation`: angle to meta values), and a part that is the same for several looks lists all their meta values
+(no `meta` at all when it applies to every one):
 
 ```json
-{"when": {"meta": "0|16|32", "pose": "3"}, "apply": {"model": "...statue_stone_lower/3"}},
-{"when": {"meta": "0|16|32", "picture": "6"}, "apply": {"model": "...sign_post_planks_oak/6", "y": 22.5}}
+{
+  "btaYRotation": {"22.5": "1|17|33", "45.0": "2|18|34"},
+  "multipart": [
+    {"when": {"pose": "3"}, "apply": {"model": "...statue_stone_lower/3"}},
+    {"when": {"meta": "0|1|2|16|17|18", "picture": "6"}, "apply": {"model": "bluemap-bta:extracted/shared/40"}}
+  ]
+}
 ```
+
+A painted sign post (16 facings x 16 colours) has 60 parts instead of 11,520, a statue 486 instead of 7,776. The
+fork turns a part after its own transform (`Variant.rotatedY`, cached per angle). Blockstates with many parts (from
+32) are indexed by the property whose largest set of candidate parts is smallest (a flower jar: `plant`), so a block
+only tests the parts that can match (`Multipart`); parts keep their order.
 
 A rule may also have `attachments`: things drawn from saved data that aren't a fixed set of looks. Kinds:
 

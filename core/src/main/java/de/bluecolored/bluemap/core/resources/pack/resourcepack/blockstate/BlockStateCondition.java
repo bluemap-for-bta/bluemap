@@ -77,6 +77,15 @@ public interface BlockStateCondition {
             for (String value : possibleValues) this.possibleValues.add(value.toLowerCase(Locale.ROOT));
         }
 
+        // BlueMap for BTA: read by Multipart's index
+        String getKey() {
+            return key;
+        }
+
+        Set<String> getPossibleValues() {
+            return possibleValues;
+        }
+
         @Override
         public boolean matches(BlockState state) {
             String value = state.getProperties().get(this.key);
