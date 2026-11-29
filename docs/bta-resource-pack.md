@@ -246,6 +246,18 @@ per value. Each part is listed once (pack format 44 on): the facing is applied t
 }
 ```
 
+A value of an added field can also change the block's own model (pack format 45 on): a mod's block model may read
+the tile entity (the Aether draws a jar's dirt as Aether dirt when the plant is an Aether plant). The base part then
+lists the values it applies to, and each other look of the block gets a part listing its values:
+
+```json
+{"when": {"meta": "1", "plant": "0/0|310/0|311/0|..."}, "apply": {"model": "...jar_glass/1"}},
+{"when": {"meta": "1", "plant": "10021/0|10020/0|..."}, "apply": {"model": "...jar_glass/2"}}
+```
+
+Listing values covers every saved value: the map only knows the recorded values and the default (see above). The
+export only looks for this when drawing the block's model asks for its tile entity; BTA's own models don't.
+
 A painted sign post (16 facings x 16 colours) has 60 parts instead of 11,520, a statue 486 instead of 7,776. The
 fork turns a part after its own transform (`Variant.rotatedY`, cached per angle). Blockstates with many parts (from
 32) are indexed by the property whose largest set of candidate parts is smallest (a flower jar: `plant`), so a block
@@ -282,6 +294,24 @@ Text and pixel models are built when a block is rendered and kept in a small cac
 
 Packs higher in the order win per block. Changed tile entity data re-renders the chunk (the render fingerprint counts
 `TileEntities`). `BtaBlockEntityRules`, `BlockStateModelRenderer.renderModel`, `BtaBlockEntityRulesTest`.
+
+## Retro world types (`<id>.retro`)
+
+In worlds of a retro type (BTA's `minecraft:overworld.retro`, the Aether's retro type), a block model can draw the
+old look: it asks `BlockModel.isRetro()`. BTA 8.0.1's own retro looks are blocks of their own (`leaves_oak_retro`,
+`grass_retro`), exported like any block; mods use `isRetro()` (the Aether's dungeon doors switch to retro textures).
+From pack format 45 on, the export answers `isRetro()` itself (no while
+drawing, whatever world the player is in), notes which blocks asked, and draws those again with yes. A block whose
+retro look differs is written a second time as a block of its own, under its id + `.retro`
+(`aether:block/door_dungeon_bronze.retro`): blockstate, models, colours, properties, neighbour and tile entity rules, the same
+formats as any block. The neighbour tables of a retro block still name the neighbours by their own ids.
+
+The server knows a world's type (`BtaColorSeason.retro`, sampled from the live world). In a retro world,
+`BlockStateModelRenderer.renderModel` swaps a block's state for its `.retro` one (`ResourcePack.getBtaRetroState`:
+same properties, cached; a block without one stays as it is) before the neighbour and tile entity rules. A mod model
+that checks the world type in its own way, not through `isRetro()`, isn't covered. `BtaRetroStateTest`.
+
+The export also always draws Fancy leaves (pack format 45 on), whatever the player's Leaves Quality setting.
 
 ## Font (`btaFont.json`)
 

@@ -33,7 +33,11 @@ import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Varian
 import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.math.Color;
 import de.bluecolored.bluemap.core.world.BlockState;
+import de.bluecolored.bluemap.core.world.block.Block;
+import de.bluecolored.bluemap.core.world.block.BlockAccess;
 import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
+import de.bluecolored.bluemap.core.world.block.ExtendedBlock;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,10 +82,19 @@ public class BlockStateModelRenderer {
         tileModel.initialize(modelStart);
     }
 
+    /** BlueMap for BTA: true if the block is in a world of a retro type (see {@link ResourcePack#getBtaRetroState}). */
+    private static boolean isBtaRetro(BlockNeighborhood block) {
+        BlockAccess access = block;
+        while (access instanceof ExtendedBlock extended) access = extended.getBlockAccess();
+        return access instanceof Block b && b.getWorld() instanceof BtaWorld world && world.getColorSeason().retro();
+    }
+
     private final Color variantColor = new Color();
     private void renderModel(BlockNeighborhood block, BlockState blockState, TileModelView tileModel, Color blockColor) {
         int modelStart = tileModel.getStart();
 
+        // BlueMap for BTA: in retro world types, blocks with a retro look use it (exported as a block of its own)
+        if (isBtaRetro(block)) blockState = resourcePack.getBtaRetroState(blockState);
         // BlueMap for BTA: blocks whose look depends on their neighbours pick their model by those neighbours
         blockState = resourcePack.getBtaNeighbourRules().resolve(block, blockState);
         // BlueMap for BTA: blocks whose look depends on their tile entity's saved data (statue pose, spawner mob, ...)

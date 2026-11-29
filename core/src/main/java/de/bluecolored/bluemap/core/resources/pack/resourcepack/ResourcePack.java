@@ -93,6 +93,7 @@ public class ResourcePack extends Pack {
     @Getter private final BtaFont btaFont = new BtaFont(); // BlueMap for BTA
 
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockState> blockStateCache;
+    private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, de.bluecolored.bluemap.core.world.BlockState> btaRetroStateCache; // BlueMap for BTA
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockProperties> blockPropertiesCache;
 
     private final Map<Extension<?>, ResourcePackExtension> extensions;
@@ -113,6 +114,7 @@ public class ResourcePack extends Pack {
         this.btaBlockEntityRules = new BtaBlockEntityRules();
 
         this.blockStateCache = Caches.build(this::loadBlockState);
+        this.btaRetroStateCache = Caches.build(this::loadBtaRetroState);
         this.blockPropertiesCache = Caches.build(this::loadBlockProperties);
 
         this.extensions = new HashMap<>();
@@ -425,6 +427,26 @@ public class ResourcePack extends Pack {
 
     public BlockState getBlockState(de.bluecolored.bluemap.core.world.BlockState blockState) {
         return blockStateCache.get(blockState);
+    }
+
+    /** BlueMap for BTA: the id suffix of a block's look in retro worlds (see {@link #getBtaRetroState}). */
+    public static final String BTA_RETRO_SUFFIX = ".retro";
+
+    /**
+     * BlueMap for BTA: the state to draw in a retro world. Blocks that are drawn differently in retro world types (a
+     * mod's model asking BTA's {@code isRetro()}, e.g. the Aether's dungeon doors) are exported a second time under their id + {@code .retro}; the state then uses that id, with
+     * the same properties. Blocks without one are returned unchanged. Neighbour and tile entity rules are looked up
+     * with the returned id; the neighbours themselves keep their ids.
+     */
+    public de.bluecolored.bluemap.core.world.BlockState getBtaRetroState(de.bluecolored.bluemap.core.world.BlockState blockState) {
+        return btaRetroStateCache.get(blockState);
+    }
+
+    private de.bluecolored.bluemap.core.world.BlockState loadBtaRetroState(de.bluecolored.bluemap.core.world.BlockState blockState) {
+        Key id = blockState.getId();
+        Key retro = new Key(id.getNamespace(), id.getValue() + BTA_RETRO_SUFFIX);
+        if (blockStates.get(retro) == null) return blockState;
+        return new de.bluecolored.bluemap.core.world.BlockState(retro, blockState.getProperties());
     }
 
     private BlockState loadBlockState(de.bluecolored.bluemap.core.world.BlockState blockState) {
