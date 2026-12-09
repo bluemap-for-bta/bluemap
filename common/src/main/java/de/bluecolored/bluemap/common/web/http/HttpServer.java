@@ -50,7 +50,7 @@ public class HttpServer extends Server {
 
     @Getter @Setter
     private HttpRequestHandler requestHandler;
-    private ExecutorService executor;
+    private final ExecutorService executor;
 
     public HttpServer(String name, HttpRequestHandler requestHandler, ExecutorService executor) throws IOException {
         super(name);
@@ -92,6 +92,7 @@ public class HttpServer extends Server {
     public void handleConnection(SocketChannel connection) throws IOException {
         Socket socket = connection.socket();
         socket.setSoTimeout(HttpConnection.FIRST_REQUEST_TIMEOUT_MILLIS);
+        socket.setTcpNoDelay(true);
         try {
             executor.execute(new HttpConnection(socket, requestHandler));
         } catch (RejectedExecutionException e) {

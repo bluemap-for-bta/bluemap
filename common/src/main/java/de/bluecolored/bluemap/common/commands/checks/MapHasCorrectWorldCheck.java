@@ -32,7 +32,6 @@ import de.bluecolored.bluemap.core.world.World;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
-import org.jetbrains.annotations.Nullable;
 
 import static de.bluecolored.bluemap.common.commands.TextFormat.*;
 import static net.kyori.adventure.text.Component.empty;

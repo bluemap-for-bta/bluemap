@@ -24,11 +24,14 @@
  */
 package de.bluecolored.bluemap.common.web.http;
 
+import de.bluecolored.bluemap.core.util.stream.BoundedInputStream;
+import de.bluecolored.bluemap.core.util.stream.LimitExceededException;
+import de.bluecolored.bluemap.core.util.stream.LimitedInputStream;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.net.InetAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,107 +39,143 @@ import java.util.regex.Pattern;
 public class HttpRequestInputStream implements Closeable {
 
     private static final Pattern REQUEST_PATTERN = Pattern.compile("^(\\w+) (\\S+) (.+)$");
-    private static final int MAX_CHUNK_SIZE = 0x100000;
+
+    private static final int MAX_HEAD_SIZE = 32 * 1024;
+    private static final int MAX_BODY_SIZE = 1024 * 1024;
+    private static final int MAX_CONTENT_LENGTH_DIGITS = 18;
 
     private final InetAddress source;
-    private final DataInputStream in;
-    private final Reader reader;
+    private final LimitedInputStream in;
 
-    private byte[] byteBuffer = new byte[1024];
-    private final char[] charBuffer = new char[1];
+    private @Nullable HttpRequest request;
 
     public HttpRequestInputStream(InputStream in, InetAddress source) {
         this.source = source;
-        this.in = new DataInputStream(in);
-        this.reader = new InputStreamReader(this.in, StandardCharsets.UTF_8);
+        this.in = new LimitedInputStream(in, MAX_HEAD_SIZE);
     }
 
-    public @Nullable HttpRequest read() throws IOException {
+    /**
+     * Reads a {@link HttpRequest} from this stream.<br>
+     * The returned HttpRequest will be closed before/when the next one is read!
+     */
+    public @NotNull HttpRequest read() throws IOException {
+        if (request != null) request.close();
 
-        String requestLine;
-        requestLine = readLine();
-
-        Matcher m = REQUEST_PATTERN.matcher(requestLine);
-        if (!m.find()) throw new IOException("Invalid HTTP Request: Request-Pattern not matching '%s'".formatted(requestLine));
-
-        URI address = URI.create(m.group(2));
-
-        HttpRequest request = new HttpRequest(
-                source,
-                m.group(1),
-                address.getPath()
-        );
-        request.setVersion(m.group(3));
-        request.setRawQueryString(address.getRawQuery());
-
-        // headers
-        while (true) {
-            String line = readLine();
-            if (line.isBlank()) break;
-
-            String[] kv = line.split(":", 2);
-            if (kv.length < 2) continue;
-
-            request.addHeader(kv[0], kv[1].trim());
+        try {
+            in.setBudget(MAX_HEAD_SIZE);
+            request = readRequest();
+            readHeaders(request);
+        } catch (LimitExceededException e) {
+            throw new HttpRequestException(HttpStatusCode.REQUEST_HEADER_FIELDS_TOO_LARGE, "Exceeded maximum size for request header.");
         }
 
-        // body
-        if (request.hasHeaderValue("transfer-encoding", "chunked")) {
-            request.setBody(readChunkedBody());
-        } else {
-            HttpHeader contentLengthHeader = request.getHeader("content-length");
-            int contentLength = 0;
-            if (contentLengthHeader != null) {
-                try {
-                    contentLength = Integer.parseInt(contentLengthHeader.getValue().trim());
-                } catch (NumberFormatException ex) {
-                    throw new IOException("Invalid HTTP Request: content-length is not a number", ex);
-                }
-            }
-
-            if (contentLength > 0) {
-                request.setBody(readBody(contentLength));
-            }
-        }
-
+        in.setBudget(MAX_BODY_SIZE);
+        prepareBody(request);
         return request;
     }
 
-    private String readLine() throws IOException {
+    private @NotNull HttpRequest readRequest() throws IOException {
+        String requestLine = readLine();
 
-        StringBuilder stringBuilder = new StringBuilder();
-        do {
-            if (reader.read(charBuffer, 0, 1) == -1) throw new EOFException();
-            stringBuilder.append(charBuffer, 0, 1);
-        } while (charBuffer[0] != '\n');
+        Matcher m = REQUEST_PATTERN.matcher(requestLine);
+        if (!m.matches()) throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "Request-Pattern not matching '%s'".formatted(requestLine));
 
-        return stringBuilder.toString();
+        try {
+            return new HttpRequest(
+                    source,
+                    m.group(1),
+                    m.group(2),
+                    m.group(3)
+            );
+        } catch (IllegalArgumentException ex) {
+            throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "Invalid request address '%s'".formatted(requestLine), ex);
+        }
     }
 
-    private byte[] readChunkedBody() throws IOException {
-        ByteArrayOutputStream body = new ByteArrayOutputStream(1024);
-
+    private void readHeaders(HttpRequest request) throws IOException {
         while (true) {
-            String prefix = readLine();
-            int size = Integer.valueOf(prefix.trim(), 16);
-            if (size < 0 || size > MAX_CHUNK_SIZE) throw new IOException("Invalid HTTP Request: Chunked body size is out of range");
-            if (size > byteBuffer.length) byteBuffer = new byte[size];
-            size = in.readNBytes(byteBuffer, 0, size);
-            body.write(byteBuffer, 0, size);
-            readLine(); // suffix
-            if (size == 0) break;
+            String line = readLine();
+            if (line.isEmpty()) break;
+
+            String[] kv = line.split(":", 2);
+            if (kv.length < 2) throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "invalid header");
+            if (!isToken(kv[0])) throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "invalid header field name");
+
+            request.addHeader(kv[0], kv[1].strip());
+        }
+    }
+
+    private void prepareBody(HttpRequest request) throws IOException {
+        HttpHeader transferEncodingHeader = request.getHeader("transfer-encoding");
+        HttpHeader contentLengthHeader = request.getHeader("content-length");
+
+        // both headers are not allowed: RFC 9112 §6.3
+        if (transferEncodingHeader != null && contentLengthHeader != null)
+            throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "both transfer-encoding and content-length are present");
+
+        if (transferEncodingHeader != null) {
+            if (!transferEncodingHeader.getValue().equalsIgnoreCase("chunked"))
+                throw new HttpRequestException(HttpStatusCode.NOT_IMPLEMENTED, "unsupported transfer encoding");
+
+            request.setBody(new ChunkedInputStream(in));
+        } else {
+            long contentLength = parseContentLength(contentLengthHeader);
+            if (contentLength > 0)
+                request.setBody(new BoundedInputStream(in, contentLength));
+        }
+    }
+
+    private long parseContentLength(HttpHeader contentLengthHeader) throws HttpRequestException {
+        long contentLength = 0;
+        if (contentLengthHeader != null) {
+            String value = contentLengthHeader.getValue();
+            if (value.isEmpty() || value.length() > MAX_CONTENT_LENGTH_DIGITS || !value.chars().allMatch(c -> c >= '0' && c <= '9'))
+                throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "invalid content-length value");
+
+            contentLength = Long.parseLong(value);
         }
 
-        return body.toByteArray();
+        if (contentLength > MAX_BODY_SIZE)
+            throw new HttpRequestException(HttpStatusCode.CONTENT_TOO_LARGE, "Request body too large");
+
+        return contentLength;
     }
 
-    private byte[] readBody(int contentLength) throws IOException {
-        return in.readNBytes(contentLength);
+    private String readLine() throws IOException {
+        ByteArrayOutputStream line = new ByteArrayOutputStream(128);
+        int b;
+        boolean cr = false;
+        while (true) {
+            b = in.read();
+            if (b == -1) throw new EOFException();
+            if (b == '\n') break;
+            if (cr) throw new HttpRequestException(HttpStatusCode.BAD_REQUEST, "Bare CR in request line or header");
+            cr = b == '\r';
+            if (!cr) line.write(b);
+        }
+        return line.toString(StandardCharsets.UTF_8);
     }
 
     @Override
     public void close() throws IOException {
         in.close();
+    }
+
+    /**
+     * See: <a href="https://httpwg.org/specs/rfc9110.html#rfc.section.5.6.2">RFC 9110 §5.6.2</a>
+     */
+    private static boolean isToken(String s) {
+        if (s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!(
+                    (c >= 'a' && c <= 'z') ||
+                    (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') ||
+                    "!#$%&'*+-.^_`|~".indexOf(c) >= 0
+            )) return false;
+        }
+        return true;
     }
 
 }

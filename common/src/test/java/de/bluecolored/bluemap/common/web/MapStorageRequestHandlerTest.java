@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class MapStorageRequestHandlerTest {
 
     private static HttpRequest request(String ifNoneMatch) {
-        HttpRequest request = new HttpRequest(InetAddress.getLoopbackAddress(), "GET", "/x");
+        HttpRequest request = new HttpRequest(InetAddress.getLoopbackAddress(), "GET", "/x", "HTTP/1.1");
         if (ifNoneMatch != null) request.setHeader("If-None-Match", ifNoneMatch);
         return request;
     }

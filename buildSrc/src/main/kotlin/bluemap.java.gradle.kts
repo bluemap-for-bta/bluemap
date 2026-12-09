@@ -59,5 +59,7 @@ spotless {
         // No licenseHeaderFile: files added by BlueMap for BTA carry their own header, upstream files keep BlueMap's.
         leadingTabsToSpaces(4)
         trimTrailingWhitespace()
+        removeUnusedImports()
+        endWithNewline()
     }
 }

@@ -69,10 +69,10 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
             boolean useSSE,
             long playerUpdateIntervalMillis
     ) {
-        register(".*", new MapStorageRequestHandler(mapStorage));
+        mount("/", new MapStorageRequestHandler(mapStorage));
 
         if (useSSE) {
-            register("live/sse", "", unused -> {
+            route("/live/sse", unused -> {
                 // each live stream holds a server thread: beyond the cap the web app falls back to polling
                 if (sseConnections.isFull()) {
                     HttpResponse full = new HttpResponse(HttpStatusCode.SERVICE_UNAVAILABLE);
@@ -100,13 +100,13 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
         if (liveMarkerDataSupplier != null) {
             this.markerDataBroadcaster = new LiveDataSupplierBroadcaster<>(liveMarkerDataSupplier, 10000);
             if (useSSE) registerSseCallback(this.markerDataBroadcaster, this::onMarkerUpdate);
-            register("live/markers\\.json", "", new JsonDataRequestHandler(this.markerDataBroadcaster));
+            route("/live/markers.json", new JsonDataRequestHandler(this.markerDataBroadcaster));
         }
 
         if (livePlayersDataSupplier != null) {
             this.playerDataBroadcaster = new LiveDataSupplierBroadcaster<>(livePlayersDataSupplier, playerUpdateIntervalMillis);
             if (useSSE) registerSseCallback(this.playerDataBroadcaster, this::onPlayerUpdate);
-            register("live/players\\.json", "", new JsonDataRequestHandler(this.playerDataBroadcaster));
+            route("/live/players.json", new JsonDataRequestHandler(this.playerDataBroadcaster));
         }
     }
 

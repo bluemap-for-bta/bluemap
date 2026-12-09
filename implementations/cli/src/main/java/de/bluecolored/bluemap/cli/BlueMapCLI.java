@@ -61,7 +61,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 public class BlueMapCLI {
 
@@ -264,7 +263,7 @@ public class BlueMapCLI {
         RoutingRequestHandler routingRequestHandler = new RoutingRequestHandler();
 
         // default route
-        routingRequestHandler.register(".*", new FileRequestHandler(config.getWebroot()));
+        routingRequestHandler.mount("/", new FileRequestHandler(config.getWebroot()));
 
         // map route
         for (var mapConfigEntry : blueMap.getConfig().getMapConfigs().entrySet()) {
@@ -276,11 +275,7 @@ public class BlueMapCLI {
                     new MapRequestHandler(map, null, new LiveMarkersDataSupplier(map.getMarkerSets()), config.isSseEnabled(), 1000) :
                     new MapRequestHandler(storage);
 
-            routingRequestHandler.register(
-                    "maps/" + Pattern.quote(mapConfigEntry.getKey()) + "/(.*)",
-                    "$1",
-                    mapRequestHandler
-            );
+            routingRequestHandler.mount("/maps/" + mapConfigEntry.getKey(), mapRequestHandler);
         }
 
         List<Logger> webLoggerList = new ArrayList<>();
