@@ -1,6 +1,6 @@
 # Changed upstream behaviour
 
-Behaviour of this fork that differs from upstream BlueMap 5.29, apart from BTA world loading
+Behaviour of this fork that differs from upstream BlueMap 5.31, apart from BTA world loading
 ([bta-world-format.md](bta-world-format.md)), the resource-pack additions ([bta-resource-pack.md](bta-resource-pack.md))
 and removed features ([removed-features.md](removed-features.md)).
 

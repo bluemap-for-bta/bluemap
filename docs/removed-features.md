@@ -1,9 +1,9 @@
 # Removed upstream features
 
-This fork removed parts of BlueMap 5.29 that BTA doesn't need right now. Each section says what the feature did, every place it was wired in, and how to bring it back. The original code is always available at the upstream tag **`v5.29`** in this repo (`git show v5.29:<path>`, or `git checkout v5.29 -- <path>` to restore files).
+This fork removed parts of BlueMap 5.29 that BTA doesn't need right now. Each section says what the feature did, every place it was wired in, and how to bring it back. The original code is always available at the latest upstream tag merged into this repo, now **`v5.31`** (`git show v5.31:<path>`, or `git checkout v5.31 -- <path>` to restore files; older versions at `v5.29`).
 
 General notes for restoring anything:
-- This fork targets **Java 17**. Code restored from `v5.29` may use Java 21+ features. Upstream's style of fixes is described in the "Target Java 17" commit message (`git log --grep "Target Java 17"`). Unless noted below, the removed files were checked and contain none.
+- This fork targets **Java 17**. Code restored from `v5.31` may use Java 21+ features. Upstream's style of fixes is described in the "Target Java 17" commit message (`git log --grep "Target Java 17"`). The files were checked at `v5.29`, where (unless noted below) they contained none; upstream changes since then may have added some.
 - Keep package names (`de.bluecolored.bluemap.*`) unchanged so diffs against upstream stay small.
 - Add the restored feature as a module behind a config option where possible (see `../PLAN.md`, modularity decision).
 
@@ -15,7 +15,7 @@ General notes for restoring anything:
 
 **What it did:** an alternative to file storage that keeps map tiles and metadata in a database. Users created a storage config with `storage-type: sql`, a JDBC `connection-url`, connection properties (user and password), `max-connections`, an optional custom JDBC driver jar and class, and a compression setting. Maps chose it with `storage: "<config-name>"` in their map config.
 
-**Files removed (restore all from `v5.29`):**
+**Files removed (restore all from `v5.31`):**
 - `core/src/main/java/de/bluecolored/bluemap/core/storage/sql/`: `SQLStorage`, `SQLMapStorage`, `SQLGridStorage`, `SQLItemStorage`, `Database` (connection pool), `PageSpliterator`, and `commandset/` (`CommandSet`, `AbstractCommandSet`, and one SQL dialect class each for `MySQLCommandSet`, `PostgreSQLCommandSet` and `SqliteCommandSet`).
 - `common/src/main/java/de/bluecolored/bluemap/common/config/storage/`: `SQLConfig`, `Dialect` (picks a command set from the JDBC URL), `CommandSetProvider`.
 - `common/src/main/resources/de/bluecolored/bluemap/config/storages/sql.conf`: the commented example config written on first start.
@@ -113,7 +113,7 @@ General notes for restoring anything:
 
 **Rewired:** `Server.getServerWorld` and `BlueMapWorldImpl.getSaveFolder` use `BtaWorld`; the debug command no longer shows "data-version"; the default loader (`MapConfig.loader`, `ConfigManager` serializer default) is `bluemap:bta`.
 
-**To restore:** bring back the files above from `v5.29`, add `ANVIL` to `WorldLoaderType.REGISTRY` and `MCA` to `RegionType.REGISTRY`, and re-add the `MCAWorld` branches in the four places listed. Check the restored code for Java 21+ features (it was converted to Java 17 before removal, see the "Target Java 17" commit).
+**To restore:** bring back the files above from `v5.31`, add `ANVIL` to `WorldLoaderType.REGISTRY` and `MCA` to `RegionType.REGISTRY`, and re-add the `MCAWorld` branches in the four places listed. Check the restored code for Java 21+ features (it was converted to Java 17 before removal, see the "Target Java 17" commit).
 
 ---
 
@@ -140,4 +140,4 @@ General notes for restoring anything:
 
 **Now:** `workflows/build.yml` runs `spotlessCheck` and the core and common tests on every push and pull request, with the BlueNBT fork checked out next to the fork. `ISSUE_TEMPLATE/config.yml` points to `bluemap-for-bta/bluemap-bta`'s issues. The translation checker (`workflows/translation-checker.yml`) is upstream's, unchanged.
 
-**To restore:** `git checkout v5.29 -- .github/`, then remove the Docker job (or point it at a registry you own) and adjust the build job to check out BlueNBT next to the fork, as the current `build.yml` does.
+**To restore:** `git checkout v5.31 -- .github/`, then remove the Docker job (or point it at a registry you own) and adjust the build job to check out BlueNBT next to the fork, as the current `build.yml` does.

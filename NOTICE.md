@@ -1,6 +1,6 @@
 # Notice
 
-This is **BlueMap for BTA's fork** of [BlueMap](https://github.com/BlueMap-Minecraft/BlueMap) 5.29, an unofficial
+This is **BlueMap for BTA's fork** of [BlueMap](https://github.com/BlueMap-Minecraft/BlueMap) 5.31, an unofficial
 port to Better than Adventure. It is not affiliated with or endorsed by the BlueMap project.
 
 - Files that were added by this fork (for example the `Bta*` classes and their tests, `RenderFocus`, `Quad`,
