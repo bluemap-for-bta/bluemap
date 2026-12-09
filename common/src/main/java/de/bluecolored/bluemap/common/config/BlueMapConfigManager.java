@@ -284,12 +284,23 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                     && m.getWorld().toAbsolutePath().normalize().equals(worldFolder)
                     && world.getDimension().equals(m.getDimension()));
             if (mapped || coreConfig.getSkipNewDimensions().contains(world.getDimension().getFormatted())) continue;
+            // a world folder no map uses yet (e.g. the server's level-name changed) is not a new dimension: say so
+            boolean newFolder = mapConfigs.values().stream().noneMatch(m -> m.getWorld() != null
+                    && m.getWorld().toAbsolutePath().normalize().equals(worldFolder));
             try {
                 String id = writeMapConfig(world, mapIds);
                 added = true;
-                Logger.global.logInfo("New dimension " + world.getDimension().getFormatted() + ": created the map '" + id +
-                        "' (maps/" + id + ".conf); it will be rendered like the others, which takes render time and disk space. " +
-                        "To not get a map for it, delete that file and add the dimension to skip-new-dimensions in core.conf.");
+                if (newFolder) {
+                    Logger.global.logWarning("New world folder '" + worldFolder.getFileName() + "' (did the server's " +
+                            "level-name change?): created the map '" + id + "' (maps/" + id + ".conf) for its " +
+                            world.getDimension().getFormatted() + "; it will be rendered like the others, which takes " +
+                            "render time and disk space. Maps of other world folders stay and keep their tiles. " +
+                            "To not get this map, delete that file.");
+                } else {
+                    Logger.global.logInfo("New dimension " + world.getDimension().getFormatted() + ": created the map '" + id +
+                            "' (maps/" + id + ".conf); it will be rendered like the others, which takes render time and disk space. " +
+                            "To not get a map for it, delete that file and add the dimension to skip-new-dimensions in core.conf.");
+                }
             } catch (IOException ex) {
                 Logger.global.logWarning("Failed to create a map for the new dimension " + world.getDimension().getFormatted() + ": " + ex);
             }
