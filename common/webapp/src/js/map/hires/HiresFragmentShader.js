@@ -23,6 +23,7 @@
  * THE SOFTWARE.
  */
 import { ShaderChunk } from 'three';
+import { LIGHT_RAMP_GLSL } from '../LightRamp'; // BlueMap for BTA
 
 // language=GLSL
 export const HIRES_FRAGMENT_SHADER = `
@@ -41,7 +42,7 @@ uniform float animationFrameIndex;
 uniform float animationInterpolationFrameIndex;
 uniform float animationInterpolation;
 uniform bool chunkBorders;
-uniform float sliceY;
+uniform float sliceMaxY;
 
 varying vec3 vPosition;
 varying vec3 vWorldPosition;
@@ -53,16 +54,12 @@ varying float vSunlight;
 varying float vBlocklight;
 //varying float vDistance;
 
-// BlueMap for BTA: BTA's brightness ramp (WorldTypeOverworld.createLightRamp) instead of a straight line from the
-// ambient light to full brightness; the map's ambient light takes the place of BTA's minimum (0.05, nether 0.15)
-float lightRamp(float light, float minLight) {
-	float f = 1.0 - clamp(light, 0.0, 15.0) / 15.0;
-	return (1.0 - f) / (f * 3.0 + 1.0) * (1.0 - minLight) + minLight;
-}
+${LIGHT_RAMP_GLSL}
 
 void main() {
-	// BlueMap for BTA (prototype): cut away everything above the slice height (faces at the top of block sliceY stay)
-	if (vWorldPosition.y > sliceY + 1.001) discard;
+	// BlueMap for BTA: cut away everything above the slice height (faces at the top of block sliceMaxY stay)
+	const float SLICE_EPSILON = 0.001;
+	if (vWorldPosition.y > sliceMaxY + 1.0 + SLICE_EPSILON) discard;
 
 	vec4 color = texture(textureImage, vec2(vUv.x, animationFrameHeight * (vUv.y + animationFrameIndex)));
 	if (animationInterpolation > 0.0) {

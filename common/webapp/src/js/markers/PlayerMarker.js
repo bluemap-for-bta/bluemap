@@ -62,7 +62,7 @@ export class PlayerMarker extends Marker {
             if (this.element.parentNode) this.element.parentNode.removeChild(this.element);
         });
 
-        // The head is downloaded when the player joins, so it may not exist yet when the marker appears:
+        // BlueMap for BTA: the head is downloaded when the player joins, so it may not exist yet when the marker appears:
         // show steve meanwhile and try again a few times.
         let headRetries = 0;
         this.headRetryTimeout = null;
@@ -161,17 +161,17 @@ export class PlayerMarker extends Marker {
         }
 
         // update name
-        // set as text, not HTML: BTA nicknames are chosen by players
+        // BlueMap for BTA: set as text, not HTML: BTA nicknames are chosen by players
         let name = markerData.name || this.data.playerUuid;
         this.data.name = name;
         if (this.playerNameElement.textContent !== name)
             this.playerNameElement.textContent = name;
 
-        // update name colour (BTA chat colour), only accepting #rrggbb
-        let nameColor = /^#[0-9a-fA-F]{6}$/.test(markerData.nameColor) ? markerData.nameColor : "";
-        if (this.data.nameColor !== (nameColor || null)) {
-            this.data.nameColor = nameColor || null;
-            this.playerNameElement.style.color = nameColor;
+        // BlueMap for BTA: update name colour (BTA chat colour), only accepting #rrggbb
+        const nameColor = /^#[0-9a-fA-F]{6}$/.test(markerData.nameColor) ? markerData.nameColor : null;
+        if (this.data.nameColor !== nameColor) {
+            this.data.nameColor = nameColor;
+            this.playerNameElement.style.color = nameColor ?? "";
         }
 
         // update world
@@ -180,6 +180,7 @@ export class PlayerMarker extends Marker {
 
     dispose() {
         super.dispose();
+        // BlueMap for BTA: no stray head retries after removal
         if (this.headRetryTimeout !== null) window.clearTimeout(this.headRetryTimeout);
 
         let element = this.elementObject.element;

@@ -5,7 +5,7 @@
     <ControlBar />
     <div v-if="mapViewer.mapState !== 'loaded'" class="map-state-message">{{ $t("map." + mapViewer.mapState) }}</div>
     <MainMenu :menu="appState.menu" />
-    <BtaPackCard v-if="appState.btaResourcePack === false" />
+    <BtaPackCard v-if="!appState.btaPackInstalled" />
   </div>
 </template>
 

@@ -125,8 +125,8 @@ colours, and the admin is told in three places (`BlueMapService.isBtaPackMissing
   `bluemap-bta/bluemap-bta-resources-<hash>.zip` to the server's `bluemap-bta/` folder, run `/bluemap reload`). A light
   reload keeps the loaded resources and doesn't repeat it.
 - **`/bluemap` status:** a line "the map uses placeholder colours" with a short pointer to the steps.
-- **Web app:** the root `settings.json` has `"btaResourcePack": true|false` (false only in this case; it is true when a
-  pack is loaded, and an older `settings.json` without the field counts as true). The web app then shows a card over the
+- **Web app:** the root `settings.json` has `"btaPackInstalled": true|false` (false only in this case; it is true when a
+  pack is loaded). The web app then shows a card over the
   map with the steps. The map stays usable underneath. The card shows on every page load until a pack is installed;
   Close hides it for that page view only. Text: `btaPack.*` in `lang/en.conf` (other languages fall back to English).
   The flag lives in `WebFilesManager`'s settings, so every settings.json write (startup, reload, API changes) carries

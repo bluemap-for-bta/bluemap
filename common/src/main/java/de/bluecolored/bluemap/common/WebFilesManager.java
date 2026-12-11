@@ -115,7 +115,7 @@ public class WebFilesManager {
      * shows its setup card). Kept in memory, so every later {@link #saveSettings()} writes the current value.
      */
     public void setBtaPackLoaded(boolean loaded) {
-        this.settings.btaResourcePack = loaded; // the key the web app reads
+        this.settings.btaPackInstalled = loaded; // the key the web app reads
     }
 
     public void addFrom(WebappConfig webappConfig) {
@@ -197,7 +197,7 @@ public class WebFilesManager {
 
         private int playerUpdateInterval = PluginConfig.DEFAULT_PLAYER_UPDATE_INTERVAL;
 
-        private boolean btaResourcePack = true;
+        private boolean btaPackInstalled = true;
 
         private Set<String> maps = new LinkedHashSet<>();
         private Set<String> scripts = new LinkedHashSet<>();

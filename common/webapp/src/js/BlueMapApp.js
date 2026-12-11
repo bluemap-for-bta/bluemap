@@ -80,7 +80,8 @@ export class BlueMapApp {
          *      scripts: string[],
          *      styles: string[]
          *      clientDecompression: boolean,
-         *      btaResourcePack: boolean,
+         *      btaPackInstalled: boolean,
+         *      playerUpdateInterval: number,
          *  }}
          **/
         this.settings = null;
@@ -110,7 +111,7 @@ export class BlueMapApp {
                 clipboard: true
             },
             debug: false,
-            btaResourcePack: true // BlueMap for BTA: false = no exported pack, show the setup card
+            btaPackInstalled: true // BlueMap for BTA: false = no exported pack, show the setup card (set from settings)
         });
 
         // close SSE connection when the page is closed
@@ -147,7 +148,7 @@ export class BlueMapApp {
 
         // load settings
         await this.getSettings();
-        this.appState.btaResourcePack = this.settings.btaResourcePack !== false;
+        this.appState.btaPackInstalled = this.settings.btaPackInstalled; // BlueMap for BTA
         this.mapControls.minDistance = this.settings.minZoomDistance;
         this.mapControls.maxDistance = this.settings.maxZoomDistance;
 
@@ -369,7 +370,8 @@ export class BlueMapApp {
                 scripts: [],
                 styles: [],
                 clientDecompression: false,
-                btaResourcePack: true,
+                btaPackInstalled: true, // BlueMap for BTA
+                playerUpdateInterval: 1000,
                 ...loaded
             };
         }
@@ -473,7 +475,7 @@ export class BlueMapApp {
         return this.playerMarkerManager.update()
             .then(() => {
                 // polling is only used without a live (SSE) connection; same interval as the server's player updates
-                this.playerMarkerManager.setAutoUpdateInterval(this.settings.playerUpdateInterval || 1000);
+                this.playerMarkerManager.setAutoUpdateInterval(this.settings.playerUpdateInterval);
             })
             .catch(e => {
                 alert(this.events, e, "warning");
@@ -799,10 +801,11 @@ export class BlueMapApp {
 
         history.replaceState(undefined, undefined, hash);
 
+        // BlueMap for BTA: every language's title starts with "BlueMap"; show our name instead without editing the lang files
         document.title = i18n.t("pageTitle", {
             map: this.mapViewer.map ? this.mapViewer.map.data.name : "?",
             version: this.settings.version
-        });
+        }).replace(/^BlueMap/, "BlueMap for BTA");
     }
 
     loadPageAddress = async () => {

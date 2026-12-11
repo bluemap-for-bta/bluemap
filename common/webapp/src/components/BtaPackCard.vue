@@ -1,10 +1,11 @@
 <template>
   <Transition name="bta-pack-card">
-    <div class="bta-pack-card" v-if="open" role="dialog" aria-labelledby="bta-pack-card-title">
+    <div class="bta-pack-card" v-if="visible" role="dialog" aria-labelledby="bta-pack-card-title">
       <div class="title" id="bta-pack-card-title">{{ $t("btaPack.title") }}</div>
       <div class="content">
         <p>{{ $t("btaPack.body") }}</p>
         <ol>
+          <!-- v-html: only the app's own language strings (btaPack.*) go here, never player or server data -->
           <li v-html="$t('btaPack.step1')"></li>
           <li v-html="$t('btaPack.step2')"></li>
           <li v-html="$t('btaPack.step3')"></li>
@@ -12,7 +13,7 @@
         <p>{{ $t("btaPack.done") }}</p>
       </div>
       <div class="actions">
-        <button type="button" @click="open = false">{{ $t("btaPack.close") }}</button>
+        <button type="button" @click="visible = false">{{ $t("btaPack.close") }}</button>
       </div>
     </div>
   </Transition>
@@ -25,7 +26,7 @@ export default {
   name: "BtaPackCard",
   data() {
     return {
-      open: true
+      visible: true
     }
   }
 }

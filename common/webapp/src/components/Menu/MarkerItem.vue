@@ -5,7 +5,7 @@
         <img :src="'maps/' + mapId +  '/assets/playerheads/' + marker.playerUuid + '.png'" alt="playerhead" @error="steve">
       </div>
       <div class="info">
-        <div class="label" :style="marker.type === 'player' && marker.nameColor ? {color: marker.nameColor} : null">{{markerLabel}}</div>
+        <div class="label" :style="nameStyle">{{markerLabel}}</div>
         <div class="stats">
           <div v-if="appState.debug">
             {{marker.type}}-marker
@@ -44,6 +44,10 @@ export default {
     }
   },
   computed: {
+    // BlueMap for BTA: player name in the player's chat colour
+    nameStyle() {
+      return this.marker.nameColor ? {color: this.marker.nameColor} : null;
+    },
     markerLabel() {
       switch (this.marker.type) {
         case "player" : return this.marker.name;
