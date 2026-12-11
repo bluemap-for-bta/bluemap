@@ -29,6 +29,7 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 @SuppressWarnings({"FieldMayBeFinal", "FieldCanBeLocal"})
 @ConfigSerializable
@@ -47,7 +48,7 @@ public class CoreConfig {
     // BlueMap for BTA: off, the exported pack covers mod blocks (see core.conf)
     private boolean scanForModResources = false;
     // BlueMap for BTA: dimensions (e.g. "minecraft:drift") that don't get a map when they first appear
-    private java.util.List<String> skipNewDimensions = java.util.List.of();
+    private List<String> skipNewDimensions = List.of();
     // BlueMap for BTA: a log summary every 10 minutes of how quickly changes reach the map
     private boolean liveUpdateStats = false;
 

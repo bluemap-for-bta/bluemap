@@ -61,7 +61,7 @@ public final class MapUpdateTask extends CombinedRenderTask implements MapRender
      * map's world, so the areas players are in update first. Without players the prepared order stays.
      */
     @Override
-    protected void beforeSubTask(List<RenderTask> tasks, int index) {
+    protected void chooseNextSubTask(List<RenderTask> tasks, int index) {
         if (!(tasks.get(index) instanceof WorldRegionUpdateTask)) return;
         Collection<Vector2i> focus = RenderFocus.getPlayerRegions(map);
         if (focus.isEmpty()) return;
@@ -84,7 +84,7 @@ public final class MapUpdateTask extends CombinedRenderTask implements MapRender
     }
 
     @Override
-    public Serialized serialize() {
+    public synchronized Serialized serialize() { // synchronized: the tasks list is reordered while running
         return new Serialized(map, getTasks(), getCurrentTaskIndex());
     }
 

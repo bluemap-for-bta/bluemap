@@ -24,6 +24,7 @@
 package de.bluecolored.bluemap.common.rendermanager;
 
 import com.flowpowered.math.vector.Vector2i;
+import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
 
 import java.util.Collection;
@@ -43,32 +44,60 @@ public final class RenderFocus {
     /** How long player regions are cached: the render queue asks often (see RenderManager), players move slowly. */
     static final long CACHE_MILLIS = 1000;
 
-    private static volatile Function<BmMap, Collection<Vector2i>> playerRegions;
+    private static volatile Function<BmMap, Collection<Vector2i>> playerRegionsProvider;
     private static final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
-    private record Cached(long time, Collection<Vector2i> regions) {}
+    private record Cached(BmMap map, long time, Collection<Vector2i> regions) {}
 
     private RenderFocus() {}
 
-    /** Sets the function giving the region positions of the online players in a map's world (null to clear). */
-    public static void setPlayerRegions(Function<BmMap, Collection<Vector2i>> provider) {
-        playerRegions = provider;
+    /**
+     * Sets the function giving the region positions of the online players in a map's world (null to clear). Static
+     * because the render queue and the update services have no common owner; the plugin sets it on load and clears
+     * it on unload.
+     */
+    public static void setPlayerRegionsProvider(Function<BmMap, Collection<Vector2i>> provider) {
+        playerRegionsProvider = provider;
         cache.clear();
     }
 
     public static Collection<Vector2i> getPlayerRegions(BmMap map) {
-        Function<BmMap, Collection<Vector2i>> provider = playerRegions;
+        Function<BmMap, Collection<Vector2i>> provider = playerRegionsProvider;
         if (provider == null) return List.of();
         long now = System.currentTimeMillis();
         Cached cached = cache.get(map.getId());
         if (cached != null && now - cached.time() < CACHE_MILLIS) return cached.regions();
+        return load(provider, map, now);
+    }
+
+    /**
+     * The last known player regions of a map, never calling the provider (empty for a map nobody has asked about
+     * yet). For code that holds a lock the server interface must not be called under, see {@link #refreshStale()}.
+     */
+    public static Collection<Vector2i> getCachedPlayerRegions(BmMap map) {
+        Cached cached = cache.get(map.getId());
+        return cached != null ? cached.regions() : List.of();
+    }
+
+    /** Reloads the cached player regions that are older than the cache time. Call without holding any lock. */
+    public static void refreshStale() {
+        Function<BmMap, Collection<Vector2i>> provider = playerRegionsProvider;
+        if (provider == null) return;
+        long now = System.currentTimeMillis();
+        for (Cached cached : cache.values()) {
+            if (now - cached.time() >= CACHE_MILLIS) load(provider, cached.map(), now);
+        }
+    }
+
+    private static Collection<Vector2i> load(Function<BmMap, Collection<Vector2i>> provider, BmMap map, long now) {
         Collection<Vector2i> regions;
         try {
             regions = List.copyOf(provider.apply(map));
         } catch (RuntimeException ex) {
+            Logger.global.logDebug("Failed to get the player regions of map '" + map.getId() + "': " + ex);
             regions = List.of();
         }
-        cache.put(map.getId(), new Cached(now, regions));
+        cache.put(map.getId(), new Cached(map, now, regions));
         return regions;
     }
 

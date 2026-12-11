@@ -59,7 +59,7 @@ public class BlueMapResponseModifier implements HttpRequestHandler {
 
         response.setHeader("Server", this.serverName);
 
-        // only successful answers may be cached: a cached 404 (e.g. a player head requested before it was
+        // BlueMap for BTA: only successful answers may be cached: a cached 404 (e.g. a player head requested before it was
         // downloaded) or 204 (a tile not rendered yet) would hide the real file until the cache expires
         if (status != HttpStatusCode.OK && status != HttpStatusCode.NOT_MODIFIED) {
             response.setHeader("Cache-Control", "no-store");

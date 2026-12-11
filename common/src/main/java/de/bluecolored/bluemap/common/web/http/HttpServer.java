@@ -32,16 +32,16 @@ import java.io.IOException;
 import java.net.Socket;
 import java.nio.channels.SocketChannel;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class HttpServer extends Server {
 
-    /** How many accepted connections may wait for a free thread before new ones are dropped. */
+    /** BlueMap for BTA: how many accepted connections may wait for a free thread before new ones are dropped. */
     static final int CONNECTION_QUEUE_CAPACITY = 128;
     private static final long REJECT_WARNING_INTERVAL_MILLIS = 60_000;
 
@@ -59,12 +59,12 @@ public class HttpServer extends Server {
     }
 
     public HttpServer(String name, HttpRequestHandler requestHandler, int maxConnectionThreads) throws IOException {
-        this(name, requestHandler, createConnectionExecutor(name, maxConnectionThreads));
+        this(name, requestHandler, createDefaultConnectionExecutor(name, maxConnectionThreads));
     }
 
     /**
      * Creates threads on demand up to {@code maxThreads}, queues up to {@code queueCapacity} connections beyond that,
-     * and rejects (throws {@link java.util.concurrent.RejectedExecutionException}) when the queue is full.
+     * and rejects (throws {@link RejectedExecutionException}) when the queue is full.
      * Threads that stay idle for a minute are released.
      */
     static ThreadPoolExecutor createConnectionExecutor(String name, int maxThreads, int queueCapacity) {
@@ -84,7 +84,7 @@ public class HttpServer extends Server {
         return executor;
     }
 
-    private static ExecutorService createConnectionExecutor(String name, int maxThreads) {
+    private static ExecutorService createDefaultConnectionExecutor(String name, int maxThreads) {
         return createConnectionExecutor(name, maxThreads, CONNECTION_QUEUE_CAPACITY);
     }
 
@@ -96,11 +96,20 @@ public class HttpServer extends Server {
         try {
             executor.execute(new HttpConnection(socket, requestHandler));
         } catch (RejectedExecutionException e) {
-            // all threads busy and the queue is full: drop the connection instead of queueing it forever
+            // BlueMap for BTA: all threads busy and the queue is full: drop the connection instead of queueing it forever
             try {
                 socket.close();
-            } catch (IOException ignore) {}
-            warnRejected();
+            } catch (IOException ignored) {}
+            if (!executor.isShutdown()) warnRejected(); // after close() it's not an overload
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        try {
+            super.close();
+        } finally {
+            executor.shutdown(); // idle connection threads end now instead of after their idle timeout
         }
     }
 

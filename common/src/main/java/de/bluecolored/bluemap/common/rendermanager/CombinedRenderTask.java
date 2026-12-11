@@ -54,13 +54,13 @@ public class CombinedRenderTask implements RenderTask {
             if (!hasMoreWork()) return;
             if (!started) {
                 started = true;
-                beforeSubTask(this.tasks, this.currentTaskIndex);
+                chooseNextSubTask(this.tasks, this.currentTaskIndex);
             }
             task = this.tasks.get(this.currentTaskIndex);
 
             if (!task.hasMoreWork()){
                 this.currentTaskIndex++;
-                if (hasMoreWork()) beforeSubTask(this.tasks, this.currentTaskIndex);
+                if (hasMoreWork()) chooseNextSubTask(this.tasks, this.currentTaskIndex);
                 return;
             }
         }
@@ -70,9 +70,10 @@ public class CombinedRenderTask implements RenderTask {
 
     /**
      * BlueMap for BTA: called (synchronized) before the sub-task at {@code index} starts. Subclasses may swap a
-     * not yet started sub-task from later in the list into that position to change the order.
+     * not yet started sub-task from later in the list into that position to change the order; {@code tasks} is the
+     * live list ({@link #getTasks()} returns a copy).
      */
-    protected void beforeSubTask(List<RenderTask> tasks, int index) {}
+    protected void chooseNextSubTask(List<RenderTask> tasks, int index) {}
 
     public synchronized List<RenderTask> getTasks() {
         return Collections.unmodifiableList(new ArrayList<>(tasks));

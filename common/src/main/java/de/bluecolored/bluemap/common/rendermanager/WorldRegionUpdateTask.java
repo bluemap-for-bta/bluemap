@@ -96,7 +96,7 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
     }
 
     /** BlueMap for BTA: marks this as a live update for {@link LiveUpdateStats}, with when the change was seen. */
-    public void setChangeSeen(long changeSeenMillis) {
+    public void setChangeSeenMillis(long changeSeenMillis) {
         this.changeSeenMillis = changeSeenMillis;
     }
 
@@ -279,7 +279,7 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
 
         // only updates that changed tiles: BTA re-saves unchanged chunks often (e.g. ones with entities every 30 s)
         if (changeSeenMillis >= 0 && startMillis >= 0 && changedTiles > 0)
-            LiveUpdateStats.liveUpdate(changedTiles, startMillis - changeSeenMillis,
+            LiveUpdateStats.recordLiveUpdate(changedTiles, startMillis - changeSeenMillis,
                     System.currentTimeMillis() - startMillis);
     }
 

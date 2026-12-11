@@ -21,23 +21,20 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-package de.bluecolored.bluemap.common.plugin;
+package de.bluecolored.bluemap.common.rendermanager;
 
 import com.flowpowered.math.vector.Vector2i;
-import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlueMap for BTA: only live updates near an online player are priority tasks. */
-public class LiveUpdatePriorityTest {
+public class RenderFocusTest {
 
     @Test
-    public void regionsAroundPlayersArePriority() {
+    public void regionsAroundPlayersAreNear() {
         List<Vector2i> players = List.of(new Vector2i(0, -1), new Vector2i(10, 10));
         assertTrue(RenderFocus.isNearPlayer(players, new Vector2i(0, -1)));
         assertTrue(RenderFocus.isNearPlayer(players, new Vector2i(1, 0)));
@@ -46,13 +43,6 @@ public class LiveUpdatePriorityTest {
         assertFalse(RenderFocus.isNearPlayer(players, new Vector2i(2, -1)));
         assertFalse(RenderFocus.isNearPlayer(players, new Vector2i(0, 1)));
         assertFalse(RenderFocus.isNearPlayer(List.of(), new Vector2i(0, 0)));
-    }
-
-    @Test
-    public void regionsNearPlayersUseHalfTheCooldown() {
-        assertEquals(5000, MapUpdateService.cooldownMillis(10000, true));
-        assertEquals(10000, MapUpdateService.cooldownMillis(10000, false));
-        assertEquals(30000, MapUpdateService.cooldownMillis(60000, true), "follows the admin's setting");
     }
 
 }

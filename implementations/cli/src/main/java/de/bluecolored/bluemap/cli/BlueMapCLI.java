@@ -215,6 +215,7 @@ public class BlueMapCLI {
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
         // wait until done, then shutdown if not watching
+        // BlueMap for BTA: plain Thread instead of Thread.ofPlatform (Java 17)
         new Thread(() -> {
             try {
                 renderManager.awaitIdle();
@@ -272,7 +273,7 @@ public class BlueMapCLI {
             BmMap map = blueMap.getMaps().get(mapConfigEntry.getKey());
 
             MapRequestHandler mapRequestHandler = map != null ?
-                    new MapRequestHandler(map, null, new LiveMarkersDataSupplier(map.getMarkerSets()), config.isSseEnabled(), 1000) :
+                    new MapRequestHandler(map, null, new LiveMarkersDataSupplier(map.getMarkerSets()), config.isSseEnabled(), PluginConfig.DEFAULT_PLAYER_UPDATE_INTERVAL) :
                     new MapRequestHandler(storage);
 
             routingRequestHandler.mount("/maps/" + mapConfigEntry.getKey(), mapRequestHandler);
@@ -373,6 +374,7 @@ public class BlueMapCLI {
                     .defaultDataFolder(Path.of("data"))
                     .defaultWebroot(Path.of("web"))
                     .build();
+            // BlueMap for BTA: the game version replaces the mc-version option
             if (configs.getGameVersion() != null) Logger.global.logInfo("Game: " + configs.getGameVersion());
 
             //apply new file-logger config
@@ -471,7 +473,6 @@ public class BlueMapCLI {
                 .desc("Sets path of the folder containing the mods that contain extra resources for rendering.")
                 .get()
         );
-
 
         options.addOption(
                 Option.builder("l")

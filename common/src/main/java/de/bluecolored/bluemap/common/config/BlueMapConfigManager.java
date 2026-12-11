@@ -61,6 +61,19 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
 
     public static final String FILE_STORAGE_CONFIG_NAME = STORAGES_CONFIG_FOLDER_NAME + "/file";
 
+    // BlueMap for BTA: darkest brightness on the map: twice BTA's own minimum (overworld and Drift 0.05, nether 0.15), so dark places
+    // stay readable without going full-bright. The overworld and Drift keep upstream's 0.1, which is already that.
+    private static final String NETHER_AMBIENT_LIGHT = "0.3";
+
+    // Fallbacks when the world's bta-registry.json isn't available yet (e.g. the CLI writes its templates before a
+    // world is configured). They match BTA 8.0.1's "extended" overworld (sea level 128) and its 256-high nether.
+    private static final int DEFAULT_BTA_SEA_LEVEL = 128;
+    private static final int DEFAULT_BTA_MAX_Y = 255;
+    // BTA's nether roof is solid from about 20 blocks below the top of the world (bedrock in the top 10).
+    private static final int NETHER_ROOF_THICKNESS = 20;
+    // Like upstream's default of 55 for a sea level of 63: start hiding dark caves a little below sea level.
+    private static final int CAVE_REMOVAL_BELOW_SEA_LEVEL = 8;
+
     private final ConfigManager configManager;
 
     private final CoreConfig coreConfig;
@@ -459,19 +472,6 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
                 .setVariable("nether-ceiling-min-y", Integer.toString(btaRoofMaxY(worldFolder, dimension) - NETHER_ROOF_THICKNESS))
                 .setVariable("nether-ceiling-max-y", Integer.toString(btaRoofMaxY(worldFolder, dimension)));
     }
-
-    // Darkest brightness on the map: twice BTA's own minimum (overworld and Drift 0.05, nether 0.15), so dark places
-    // stay readable without going full-bright. The overworld and Drift keep upstream's 0.1, which is already that.
-    private static final String NETHER_AMBIENT_LIGHT = "0.3";
-
-    // Fallbacks when the world's bta-registry.json isn't available yet (e.g. the CLI writes its templates before a
-    // world is configured). They match BTA 8.0.1's "extended" overworld (sea level 128) and its 256-high nether.
-    private static final int DEFAULT_BTA_SEA_LEVEL = 128;
-    private static final int DEFAULT_BTA_MAX_Y = 255;
-    // BTA's nether roof is solid from about 20 blocks below the top of the world (bedrock in the top 10).
-    private static final int NETHER_ROOF_THICKNESS = 20;
-    // Like upstream's default of 55 for a sea level of 63: start hiding dark caves a little below sea level.
-    private static final int CAVE_REMOVAL_BELOW_SEA_LEVEL = 8;
 
     private int btaCaveRemovalY(Path worldFolder, Key dimension) {
         BtaRegistry.DimensionInfo info = btaDimension(worldFolder, dimension);

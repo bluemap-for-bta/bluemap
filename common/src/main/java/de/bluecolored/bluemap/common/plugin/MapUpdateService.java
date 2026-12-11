@@ -56,6 +56,12 @@ public class MapUpdateService extends Thread {
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(0);
 
+    /** BlueMap for BTA: how long a region update waits before checking again whether its region is still rendering. */
+    private static final long WAIT_POLL_MILLIS = 1000;
+    private static final long STOPPED_WAIT_POLL_MILLIS = 10000;
+    /** BlueMap for BTA: the shortest delay before a changed region is rendered (the save has to finish). */
+    private static final long MIN_UPDATE_DELAY_MILLIS = 1000;
+
     private final BmMap map;
     private final RenderManager renderManager;
     private volatile Instant lastFullUpdate;
@@ -69,7 +75,7 @@ public class MapUpdateService extends Thread {
 
     private final Map<Vector2i, ScheduledFuture<?>> scheduledUpdates;
     /** BlueMap for BTA: when the first not yet rendered change of each region was seen (for LiveUpdateStats). */
-    private final Map<Vector2i, Long> changeSeen = new HashMap<>();
+    private final Map<Vector2i, Long> firstChangeSeenMillis = new HashMap<>();
     private final Cache<Vector2i, Long> lastUpdateTimes;
     private @Nullable ScheduledFuture<?> fullUpdateTask;
 
@@ -136,18 +142,18 @@ public class MapUpdateService extends Thread {
     private synchronized void updateRegion(Vector2i regionPos) {
         if (closed) return;
 
-        // Throttle: the first change is rendered right away (after a short delay so the save can finish), later
+        // BlueMap for BTA: throttle: the first change is rendered right away (after a short delay so the save can finish), later
         // changes within the cooldown are collected into one update when it ends. BTA saves changed chunks every few
         // seconds (autosaveInterval), so an already scheduled update is kept instead of being pushed back by every
         // save; it reads the region as it is when it runs.
-        changeSeen.putIfAbsent(regionPos, System.currentTimeMillis());
+        firstChangeSeenMillis.putIfAbsent(regionPos, System.currentTimeMillis());
         ScheduledFuture<?> task = scheduledUpdates.get(regionPos);
         if (task != null && !task.isDone()) return;
 
         Long lastUpdateTime = lastUpdateTimes.getIfPresent(regionPos);
         if (lastUpdateTime == null) lastUpdateTime = 0L;
         long timeSinceLastUpdate = System.currentTimeMillis() - lastUpdateTime;
-        long delay = Math.max(cooldownMillis(regionPos) - timeSinceLastUpdate, 1000);
+        long delay = Math.max(cooldownMillis(regionPos) - timeSinceLastUpdate, MIN_UPDATE_DELAY_MILLIS);
 
         task = BlueMap.SCHEDULER.schedule(() -> scheduleRegionUpdate(regionPos), delay, TimeUnit.MILLISECONDS);
         scheduledUpdates.put(regionPos, task);
@@ -159,11 +165,11 @@ public class MapUpdateService extends Thread {
      * during the cooldown are collected into one update.
      */
     private long cooldownMillis(Vector2i regionPos) {
-        return cooldownMillis(regionUpdateCooldown.toMillis(),
+        return effectiveCooldownMillis(regionUpdateCooldown.toMillis(),
                 RenderFocus.isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos));
     }
 
-    static long cooldownMillis(long configuredMillis, boolean nearPlayer) {
+    static long effectiveCooldownMillis(long configuredMillis, boolean nearPlayer) {
         return nearPlayer ? configuredMillis / 2 : configuredMillis;
     }
 
@@ -173,20 +179,22 @@ public class MapUpdateService extends Thread {
         try {
             WorldRegionUpdateTask task = new WorldRegionUpdateTask(map, regionPos);
 
-            // One render per region: scheduling a task for a region cancels that region's running task, and a
+            // BlueMap for BTA: one render per region: scheduling a task for a region cancels that region's running task, and a
             // region task only records its progress when it finishes. A region the player is in changes every few
             // seconds, so a render that takes longer than the cooldown (e.g. a freshly explored region) would be
             // restarted forever. Instead, wait until the queued or running task for this region is done; the next
             // task then re-renders only the chunks that changed meanwhile.
-            if (renderManager.getScheduledRenderTasks().contains(task)) {
+            if (renderManager.isRenderTaskScheduled(task)) {
+                // a stopped render manager (player limit, /bluemap stop) doesn't drain its queue: poll less often
+                long pollMillis = renderManager.isRunning() ? WAIT_POLL_MILLIS : STOPPED_WAIT_POLL_MILLIS;
                 scheduledUpdates.put(regionPos, BlueMap.SCHEDULER.schedule(
-                        () -> scheduleRegionUpdate(regionPos), 1000, TimeUnit.MILLISECONDS));
+                        () -> scheduleRegionUpdate(regionPos), pollMillis, TimeUnit.MILLISECONDS));
                 return;
             }
 
             scheduledUpdates.remove(regionPos);
-            Long seen = changeSeen.remove(regionPos);
-            task.setChangeSeen(seen != null ? seen : System.currentTimeMillis());
+            Long seen = firstChangeSeenMillis.remove(regionPos);
+            task.setChangeSeenMillis(seen != null ? seen : System.currentTimeMillis());
             boolean nearPlayer = RenderFocus.isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos);
             // BlueMap for BTA: live updates near players (3x3 regions around each) run before everything else, nearest
             // first (see RenderManager); others join the normal queue, so a burst of changes far away (e.g. snowfall

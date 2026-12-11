@@ -25,18 +25,19 @@ package de.bluecolored.bluemap.common.rendermanager;
 
 import de.bluecolored.bluemap.core.logger.Logger;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * BlueMap for BTA: how quickly changes reach the map, summed up in one log line every {@link #INTERVAL_MINUTES}
+ * BlueMap for BTA: how quickly changes reach the map, summed up in one log line every {@link #SUMMARY_INTERVAL_MINUTES}
  * minutes in which something changed on the map or BTA saved chunks players changed (nothing while idle). Off unless
  * the admin turns on {@code live-update-stats} (core.conf); while off, every method returns at once. Fed by live
  * region updates, the render queue and (in the server mod) BTA's autosaves.
  */
 public final class LiveUpdateStats {
 
-    public static final int INTERVAL_MINUTES = 10;
+    public static final int SUMMARY_INTERVAL_MINUTES = 10;
 
     private static volatile boolean enabled;
 
@@ -58,7 +59,7 @@ public final class LiveUpdateStats {
     }
 
     /** A live update that changed tiles: waited (cooldown + queue) and rendered (reading chunks + tiles). */
-    public static synchronized void liveUpdate(int renderedTiles, long waitMillis, long renderMillis) {
+    public static synchronized void recordLiveUpdate(int renderedTiles, long waitMillis, long renderMillis) {
         if (!enabled) return;
         updates++;
         tiles += renderedTiles;
@@ -68,12 +69,12 @@ public final class LiveUpdateStats {
     }
 
     /** The render queue moved a task near a player to the front. */
-    public static synchronized void reordered() {
+    public static synchronized void recordReorder() {
         if (enabled) reorders++;
     }
 
     /** One BTA autosave of a dimension (server mod). */
-    public static synchronized void autosave(String dimension, int written, boolean limitHit, boolean wrotePlayersFirst,
+    public static synchronized void recordAutosave(String dimension, int written, boolean limitHit, boolean wrotePlayersFirst,
                                              boolean hookRan, int waitingNow) {
         if (!enabled) return;
         autosaves++;
@@ -91,7 +92,7 @@ public final class LiveUpdateStats {
     public static synchronized void logSummary() {
         if (!enabled) return;
         if (updates > 0 || playersFirst > 0) {
-            StringBuilder line = new StringBuilder("Live updates, last " + INTERVAL_MINUTES + " min: ");
+            StringBuilder line = new StringBuilder("Live updates, last " + SUMMARY_INTERVAL_MINUTES + " min: ");
             if (updates > 0) {
                 line.append(updates).append(" updates rendered ").append(tiles).append(" tiles; change to map ")
                         .append(seconds((waitMillisSum + renderMillisSum) / updates)).append(" on average (")
@@ -115,7 +116,7 @@ public final class LiveUpdateStats {
     }
 
     private static String seconds(long millis) {
-        return String.format(java.util.Locale.ROOT, "%.1f s", millis / 1000.0);
+        return String.format(Locale.ROOT, "%.1f s", millis / 1000.0);
     }
 
     private static void reset() {

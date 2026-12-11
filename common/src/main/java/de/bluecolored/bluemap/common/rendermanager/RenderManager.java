@@ -25,8 +25,8 @@
 package de.bluecolored.bluemap.common.rendermanager;
 
 import com.flowpowered.math.vector.Vector2i;
-import de.bluecolored.bluemap.core.util.math.MathUtil;
 import de.bluecolored.bluemap.core.logger.Logger;
+import de.bluecolored.bluemap.core.util.math.MathUtil;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -205,8 +205,9 @@ public class RenderManager {
      * Candidates are the live updates scheduled with {@link #scheduleRenderTaskPriority}, and queued region updates
      * that a player has come near since they were queued. Those in a map with a player go first, nearest region first
      * (players' own changes show up soonest), then the others in queue order. Called at every task switch and, while a
-     * normal task runs, before each piece of its work: one pass over a short queue, with player positions cached
-     * ({@link RenderFocus}). Call while holding the {@code renderTasks} lock.
+     * normal task runs, before each piece of its work: one pass over a short queue, with the cached player positions
+     * ({@link RenderFocus#getCachedPlayerRegions}, refreshed before taking the lock). Call while holding the
+     * {@code renderTasks} lock.
      */
     private int nextPriorityIndex(int start) {
         int best = -1;
@@ -229,7 +230,7 @@ public class RenderManager {
     private long priorityScore(RenderTask task) {
         boolean priority = priorityTasks.contains(task);
         if (task instanceof WorldRegionUpdateTask region)
-            return priorityScore(priority, RenderFocus.getPlayerRegions(region.getMap()), region.getRegionPos());
+            return priorityScore(priority, RenderFocus.getCachedPlayerRegions(region.getMap()), region.getRegionPos());
         return priorityScore(priority, List.of(), null);
     }
 
@@ -251,7 +252,7 @@ public class RenderManager {
         RenderTask task = renderTasks.remove(index);
         renderTasks.addFirst(task);
         priorityTasks.add(task);
-        LiveUpdateStats.reordered();
+        LiveUpdateStats.recordReorder();
     }
 
     public int scheduleRenderTasksNext(RenderTask... tasks) {
@@ -315,7 +316,7 @@ public class RenderManager {
             first.cancel();
             renderTasks.clear();
             renderTasks.addFirst(first);
-            priorityTasks.retainAll(Set.of(first));
+            priorityTasks.removeIf(t -> t != first);
         }
     }
 
@@ -342,6 +343,19 @@ public class RenderManager {
     public List<RenderTask> getScheduledRenderTasks() {
         synchronized (this.renderTasks) {
             return new ArrayList<>(this.renderTasks);
+        }
+    }
+
+    /**
+     * BlueMap for BTA: whether an equal task is queued or running (unlike {@link #containsRenderTask}, which skips
+     * the running task and also matches tasks that contain the given one). Doesn't copy the queue.
+     */
+    public boolean isRenderTaskScheduled(RenderTask task) {
+        synchronized (this.renderTasks) {
+            for (RenderTask queued : renderTasks) {
+                if (queued.equals(task)) return true;
+            }
+            return false;
         }
     }
 
@@ -388,6 +402,9 @@ public class RenderManager {
 
     private void doWork() throws Exception {
         RenderTask task;
+
+        // BlueMap for BTA: the provider asks the server for player positions, so it mustn't run under the lock
+        RenderFocus.refreshStale();
 
         synchronized (this.renderTasks) {
             while (this.renderTasks.isEmpty())

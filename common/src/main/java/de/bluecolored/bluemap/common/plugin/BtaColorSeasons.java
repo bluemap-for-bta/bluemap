@@ -23,6 +23,7 @@
  */
 package de.bluecolored.bluemap.common.plugin;
 
+import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
 import org.jetbrains.annotations.Nullable;
@@ -31,7 +32,8 @@ import java.util.function.Function;
 
 /**
  * BlueMap for BTA: the live worlds' colour seasons by dimension, provided by the server (which samples them on its
- * main thread). The plugin applies them to the maps' worlds and re-renders a map when its season changes.
+ * main thread). The plugin applies them to the maps' worlds and re-renders a map when its season changes. The server
+ * mod installs the provider once at startup and it stays for the process, so the plugin's unload does not clear it.
  */
 public final class BtaColorSeasons {
 
@@ -50,6 +52,7 @@ public final class BtaColorSeasons {
         try {
             return p.apply(dimension);
         } catch (RuntimeException ex) {
+            Logger.global.logDebug("Failed to get the colour season of " + dimension + ": " + ex);
             return null;
         }
     }

@@ -46,6 +46,7 @@ public class WebserverConfig {
 
     private boolean sseEnabled = true;
 
+    // BlueMap for BTA: size of the connection thread pool (Java 17 has no virtual threads)
     private int maxConnectionThreads = 256;
 
     private LogConfig log = new LogConfig();

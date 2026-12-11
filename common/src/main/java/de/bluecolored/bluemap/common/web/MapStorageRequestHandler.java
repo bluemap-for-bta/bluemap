@@ -38,9 +38,9 @@ import lombok.Setter;
 
 import java.io.*;
 import java.util.NoSuchElementException;
-import java.util.zip.CRC32;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.CRC32;
 
 @RequiredArgsConstructor
 @Getter @Setter
@@ -106,7 +106,7 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
     }
 
     /**
-     * Largest stored (compressed) item that is buffered to compute an ETag. Larger items are streamed without one.
+     * BlueMap for BTA: largest stored (compressed) item that is buffered to compute an ETag. Larger items are streamed without one.
      */
     static final int MAX_ETAG_BYTES = 2 * 1024 * 1024;
 
@@ -127,7 +127,7 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
         try {
             bytes = in.readNBytes(maxEtagBytes + 1);
         } catch (IOException | RuntimeException e) {
-            try { in.close(); } catch (IOException ignore) {}
+            try { in.close(); } catch (IOException ignored) {}
             throw e;
         }
 
@@ -143,7 +143,7 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
         String eTag = "W/\"" + Long.toHexString(crc.getValue()) + "-" + Integer.toHexString(bytes.length) + "\"";
 
         HttpHeader etagHeader = request.getHeader("If-None-Match");
-        if (etagHeader != null && etagHeader.getValue().contains(eTag)) {
+        if (etagHeader != null && matchesETag(etagHeader.getValue(), eTag)) {
             HttpResponse notModified = new HttpResponse(HttpStatusCode.NOT_MODIFIED);
             notModified.setHeader("ETag", eTag);
             return notModified;
@@ -151,6 +151,15 @@ public class MapStorageRequestHandler implements HttpRequestHandler {
 
         response.setHeader("ETag", eTag);
         return writeToResponse(new CompressedInputStream(new ByteArrayInputStream(bytes), compression), response, request, requestGzipped);
+    }
+
+    /** Whether the If-None-Match value (a comma separated list of ETags, or *) contains the ETag. */
+    private static boolean matchesETag(String ifNoneMatch, String eTag) {
+        for (String candidate : ifNoneMatch.split(",")) {
+            candidate = candidate.trim();
+            if (candidate.equals("*") || candidate.equals(eTag)) return true;
+        }
+        return false;
     }
 
     private static HttpResponse writeToResponse(CompressedInputStream data, HttpResponse response, HttpRequest request, boolean requestGzipped) throws IOException {

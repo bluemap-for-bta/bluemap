@@ -52,7 +52,10 @@ public class PluginConfig {
 
     private int playerRenderLimit = -1;
 
-    private int playerUpdateInterval = 1000;
+    /** BlueMap for BTA: milliseconds between player updates, unless configured otherwise. */
+    public static final int DEFAULT_PLAYER_UPDATE_INTERVAL = 1000;
+
+    private int playerUpdateInterval = DEFAULT_PLAYER_UPDATE_INTERVAL;
 
     private boolean pauseChecksWhileEmpty = true;
 

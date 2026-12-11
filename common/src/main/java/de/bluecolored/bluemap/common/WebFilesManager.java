@@ -28,6 +28,7 @@ import com.google.gson.FieldNamingPolicy;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import de.bluecolored.bluemap.common.config.MapConfig;
+import de.bluecolored.bluemap.common.config.PluginConfig;
 import de.bluecolored.bluemap.common.config.WebappConfig;
 import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
@@ -50,6 +51,14 @@ public class WebFilesManager {
             .setFieldNamingPolicy(FieldNamingPolicy.IDENTITY)
             //.setPrettyPrinting() // enable pretty printing for easy editing
             .create();
+
+    /**
+     * BlueMap for BTA: the web app is (re-)extracted when it is missing or when the bundled one differs from the one
+     * extracted last (recorded in this file), so upgrading the mod also upgrades the web app. Upstream only extracted
+     * it when index.html was missing. Files the bundled web app doesn't contain are left alone.
+     */
+    private static final String WEBAPP_HASH_FILE = ".webapp-hash";
+    private static String bundledWebappHash;
 
     private final Path webRoot;
     private Settings settings;
@@ -105,8 +114,8 @@ public class WebFilesManager {
      * BlueMap for BTA: whether a client-exported resource pack is loaded (false: placeholder colours, the web app
      * shows its setup card). Kept in memory, so every later {@link #saveSettings()} writes the current value.
      */
-    public void setBtaResourcePack(boolean btaResourcePack) {
-        this.settings.btaResourcePack = btaResourcePack;
+    public void setBtaPackLoaded(boolean loaded) {
+        this.settings.btaResourcePack = loaded; // the key the web app reads
     }
 
     public void addFrom(WebappConfig webappConfig) {
@@ -119,13 +128,6 @@ public class WebFilesManager {
                 .map(Map.Entry::getKey)
                 .forEach(this.settings.maps::add);
     }
-
-    /**
-     * The web app is (re-)extracted when it is missing or when the bundled one differs from the one extracted last
-     * (recorded in {@link #WEBAPP_HASH_FILE}), so upgrading the mod also upgrades the web app. Upstream only
-     * extracted it when index.html was missing. Files the bundled web app doesn't contain are left alone.
-     */
-    private static final String WEBAPP_HASH_FILE = ".webapp-hash";
 
     public boolean filesNeedUpdate() {
         if (!Files.exists(webRoot.resolve("index.html"))) return true;
@@ -149,14 +151,16 @@ public class WebFilesManager {
         Files.writeString(webRoot.resolve(WEBAPP_HASH_FILE), bundledWebappHash());
     }
 
-    private String bundledWebappHash() throws IOException {
-        try (InputStream in = getClass().getResourceAsStream("/de/bluecolored/bluemap/webapp.zip")) {
+    /** The hash of the bundled web app, computed once (the bundle can't change while running). */
+    private static synchronized String bundledWebappHash() throws IOException {
+        if (bundledWebappHash != null) return bundledWebappHash;
+        try (InputStream in = WebFilesManager.class.getResourceAsStream("/de/bluecolored/bluemap/webapp.zip")) {
             if (in == null) throw new IOException("Failed to open bundled webapp.");
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[8192];
             int read;
             while ((read = in.read(buffer)) != -1) digest.update(buffer, 0, read);
-            return HexFormat.of().formatHex(digest.digest());
+            return bundledWebappHash = HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException ex) {
             throw new IOException(ex);
         }
@@ -191,7 +195,7 @@ public class WebFilesManager {
 
         private boolean clientDecompression = false;
 
-        private int playerUpdateInterval = 1000;
+        private int playerUpdateInterval = PluginConfig.DEFAULT_PLAYER_UPDATE_INTERVAL;
 
         private boolean btaResourcePack = true;
 

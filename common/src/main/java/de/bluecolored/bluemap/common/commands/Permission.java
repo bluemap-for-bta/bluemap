@@ -1,8 +1,7 @@
 /*
- * This file is part of BlueMap, licensed under the MIT License (MIT).
+ * This file is part of BlueMap for BTA, an unofficial fork of BlueMap, licensed under the MIT License (MIT).
  *
- * Copyright (c) Blue (Lukas Rieger) <https://bluecolored.de>
- * Copyright (c) contributors
+ * Copyright (c) 2026 BlueMap for BTA contributors
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +28,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+/**
+ * The permission a command method requires. Replaces {@code de.bluecolored.bluecommands.annotations.Permission}, which
+ * this fork's command setup doesn't provide.
+ */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface Permission {

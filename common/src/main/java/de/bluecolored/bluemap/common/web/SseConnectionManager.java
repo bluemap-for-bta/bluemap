@@ -52,6 +52,9 @@ public class SseConnectionManager implements Closeable {
     private final Semaphore slots;
     private volatile boolean closed;
 
+    // allow objects to listen for when the connection count transitions between 0 and non-0
+    private final Set<Consumer<Boolean>> hasConnectionsListeners = ConcurrentHashMap.newKeySet();
+
     public SseConnectionManager() {
         this(SHARED_SLOTS);
     }
@@ -66,14 +69,11 @@ public class SseConnectionManager implements Closeable {
     }
 
     /**
-     * True if no further connection is accepted.
+     * BlueMap for BTA: true if no further connection is accepted.
      */
     public boolean isFull() {
         return slots.availablePermits() <= 0;
     }
-
-    // allow objects to listen for when the connection count transitions between 0 and non-0
-    private final Set<Consumer<Boolean>> hasConnectionsListeners = ConcurrentHashMap.newKeySet();
 
     public void addHasConnectionsListener(Consumer<Boolean> listener) {
         hasConnectionsListeners.add(listener);

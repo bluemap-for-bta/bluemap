@@ -24,6 +24,7 @@
  */
 package de.bluecolored.bluemap.common.web;
 
+import de.bluecolored.bluemap.common.config.PluginConfig;
 import de.bluecolored.bluemap.common.web.http.HttpResponse;
 import de.bluecolored.bluemap.common.web.http.HttpStatusCode;
 import de.bluecolored.bluemap.core.map.BmMap;
@@ -59,7 +60,7 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
     }
 
     public MapRequestHandler(MapStorage mapStorage) {
-        this(mapStorage, null, null, false, 1000);
+        this(mapStorage, null, null, false, PluginConfig.DEFAULT_PLAYER_UPDATE_INTERVAL);
     }
 
     public MapRequestHandler(
@@ -73,7 +74,7 @@ public class MapRequestHandler extends RoutingRequestHandler implements Closeabl
 
         if (useSSE) {
             route("/live/sse", unused -> {
-                // each live stream holds a server thread: beyond the cap the web app falls back to polling
+                // BlueMap for BTA: each live stream holds a server thread: beyond the cap the web app falls back to polling
                 if (sseConnections.isFull()) {
                     HttpResponse full = new HttpResponse(HttpStatusCode.SERVICE_UNAVAILABLE);
                     full.setHeader("Retry-After", "60");

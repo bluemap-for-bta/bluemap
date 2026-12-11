@@ -1,0 +1,199 @@
+/*
+ * This file is part of BlueMap for BTA, an unofficial fork of BlueMap, licensed under the MIT License (MIT).
+ *
+ * Copyright (c) 2026 BlueMap for BTA contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+package de.bluecolored.bluemap.common.plugin;
+
+import com.flowpowered.math.vector.Vector2i;
+import com.flowpowered.math.vector.Vector3d;
+import de.bluecolored.bluemap.common.BlueMapService;
+import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
+import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
+import de.bluecolored.bluemap.common.rendermanager.RenderManager;
+import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
+import de.bluecolored.bluemap.common.serverinterface.Player;
+import de.bluecolored.bluemap.common.serverinterface.Server;
+import de.bluecolored.bluemap.common.serverinterface.ServerWorld;
+import de.bluecolored.bluemap.core.logger.Logger;
+import de.bluecolored.bluemap.core.map.BmMap;
+import de.bluecolored.bluemap.core.util.Grid;
+import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
+import de.bluecolored.bluemap.core.world.bta.BtaWorld;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * BlueMap for BTA: what the plugin does for BTA maps besides rendering them. It gives each BTA map's world its live
+ * colour season and re-renders when the season or the resource pack a map was drawn with changed, finds the regions
+ * players are in (see {@link RenderFocus}), and pauses the background checks while nobody is online. Created by the
+ * plugin on load, one instance per load.
+ */
+class BtaMapChecks {
+
+    /** How often the plugin runs {@link #checkColorSeasons()}. */
+    static final long COLOR_SEASON_CHECK_INTERVAL_MILLIS = 5000;
+
+    private final Server serverInterface;
+    private final BlueMapService blueMap;
+    private final PluginState pluginState;
+    private final RenderManager renderManager;
+
+    private boolean checksPaused;
+
+    BtaMapChecks(Server serverInterface, BlueMapService blueMap, PluginState pluginState, RenderManager renderManager) {
+        this.serverInterface = serverInterface;
+        this.blueMap = blueMap;
+        this.pluginState = pluginState;
+        this.renderManager = renderManager;
+    }
+
+    /** The region positions of the online players in the world of the given map. */
+    Collection<Vector2i> playerRegionsOf(BmMap map) {
+        ServerWorld serverWorld = serverInterface.getServerWorld(map.getWorld()).orElse(null);
+        if (serverWorld == null) return List.of();
+        Grid regionGrid = map.getWorld().getRegionGrid();
+        Set<Vector2i> regions = new HashSet<>();
+        for (Player player : serverInterface.getOnlinePlayers().values()) {
+            if (!serverWorld.equals(player.getWorld())) continue;
+            Vector3d position = player.getPosition();
+            regions.add(regionGrid.getCell(new Vector2i(
+                    (int) Math.floor(position.getX()),
+                    (int) Math.floor(position.getZ())
+            )));
+        }
+        return regions;
+    }
+
+    /**
+     * Gives each BTA map's world its live colour season and re-renders when the season differs from the one the map
+     * was rendered with. The rendered season is kept in the plugin state, so a season change while the server was off
+     * is caught at the next start.
+     * <p>
+     * A season change marks every chunk of the map as changed (the season is part of the chunk fingerprints, see
+     * {@code BtaRenderFingerprintRegion}), so regions are redrawn in the new colours as they're updated: the ones
+     * around online players right away (here), the rest with the next full update or when they change. A full redraw
+     * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
+     * threads busy most of the time.
+     */
+    synchronized void checkColorSeasons() {
+        try {
+            for (BmMap map : blueMap.getMaps().values()) {
+                if (!(map.getWorld() instanceof BtaWorld world)) continue;
+                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
+                if (season == null) continue;
+
+                if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
+
+                PluginState.MapState state = pluginState.getMapState(map);
+                String rendered = state.getBtaColorSeason();
+                if (season.id().equals(rendered)) continue;
+                state.setBtaColorSeason(season.id());
+                // a frozen map isn't redrawn (the season is part of what its next update compares against)
+                if (rendered == null || !state.isUpdateEnabled()) continue;
+
+                Collection<Vector2i> playerRegions = RenderFocus.getPlayerRegions(map);
+                Logger.global.logInfo("The season of map '" + map.getId() + "' changed (" + rendered + " -> " +
+                        season.id() + "): redrawing " + (playerRegions.isEmpty() ? "regions as they're updated" :
+                        "the areas around players now, the rest as it's updated"));
+                scheduleRegionsAround(map, world, playerRegions);
+            }
+        } catch (RuntimeException ex) {
+            Logger.global.logError("Exception trying to check the seasons of the maps", ex);
+        }
+    }
+
+    private void scheduleRegionsAround(BmMap map, BtaWorld world, Collection<Vector2i> playerRegions) {
+        Grid regionGrid = world.getRegionGrid();
+        for (Vector2i region : new HashSet<>(playerRegions)) {
+            Vector2i center = regionGrid.getCellMin(region).add(regionGrid.getGridSize().div(2));
+            renderManager.scheduleRenderTask(MapUpdatePreparationTask.builder()
+                    .map(map)
+                    .center(center)
+                    .radius(regionGrid.getGridSize().getX()) // the player's region and the ones around it
+                    .taskConsumer(renderManager::scheduleRenderTask)
+                    .build());
+        }
+    }
+
+    /**
+     * Compares the resource pack each (not frozen) BTA map was rendered with to the loaded one, and re-renders the
+     * whole map if it changed. At load only: the pack doesn't change while loaded. A frozen map is handled when it is
+     * unfrozen, see {@link #takePackChange}.
+     */
+    synchronized void checkPackChange() {
+        try {
+            String packId = blueMap.getBtaPackId();
+            for (BmMap map : blueMap.getMaps().values()) {
+                if (!(map.getWorld() instanceof BtaWorld)) continue;
+                if (!pluginState.getMapState(map).isUpdateEnabled()) continue;
+
+                String rendered = pluginState.getMapState(map).getBtaPackId();
+                if (!takePackChange(map)) continue;
+                Logger.global.logInfo("The resource pack of map '" + map.getId() + "' changed (" + rendered + " -> " +
+                        packId + "), re-rendering it ...");
+                renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+            }
+        } catch (RuntimeException ex) {
+            Logger.global.logError("Exception trying to check the resource packs of the maps", ex);
+        }
+    }
+
+    /**
+     * Records the loaded resource pack as the one the map is rendered with, and returns true if the map was rendered
+     * with another one (all of it must then be re-rendered). Used at load and when a map is unfrozen (a frozen map
+     * isn't re-rendered, so it keeps the old pack id until then).
+     */
+    synchronized boolean takePackChange(BmMap map) {
+        if (!(map.getWorld() instanceof BtaWorld)) return false;
+        String packId = blueMap.getBtaPackId();
+        if (packId == null) return false;
+        PluginState.MapState state = pluginState.getMapState(map);
+        BtaPackChange.Action action = BtaPackChange.decide(state.getBtaPackId(), packId);
+        if (action != BtaPackChange.Action.NONE) state.setBtaPackId(packId);
+        return action == BtaPackChange.Action.RERENDER;
+    }
+
+    boolean isChecksPaused() {
+        return checksPaused;
+    }
+
+    /**
+     * Pauses the fallback update checks of all maps while no players are online (see pause-checks-while-empty).
+     * Logs when the state changes.
+     */
+    synchronized void updateChecksPaused(Map<String, MapUpdateService> mapUpdateServices) {
+        boolean paused = blueMap.getConfig().getPluginConfig().isPauseChecksWhileEmpty() &&
+                serverInterface.getOnlinePlayers().isEmpty();
+        if (paused != checksPaused) {
+            checksPaused = paused;
+            Logger.global.logInfo(paused ?
+                    "No players online: pausing background checks for world changes." :
+                    "Players online: resuming background checks for world changes.");
+        }
+        mapUpdateServices.values().forEach(service -> service.setChecksPaused(paused));
+    }
+
+}

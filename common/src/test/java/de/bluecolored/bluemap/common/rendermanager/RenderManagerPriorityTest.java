@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -68,20 +69,31 @@ public class RenderManagerPriorityTest {
         CountingTask normal = new CountingTask("normal", 5, finished);
         CountingTask live = new CountingTask("live", 5, finished);
 
-        manager.scheduleRenderTask(full);
-        manager.scheduleRenderTask(normal);
-        manager.start(2, Thread.NORM_PRIORITY);
-        while (full.done.get() < 20) Thread.sleep(5);
+        try {
+            manager.scheduleRenderTask(full);
+            manager.scheduleRenderTask(normal);
+            manager.start(2, Thread.NORM_PRIORITY);
+            awaitUntil(() -> full.done.get() >= 20);
 
-        assertTrue(manager.scheduleRenderTaskPriority(live));
-        assertFalse(manager.scheduleRenderTaskPriority(live), "an equal queued task is not added twice");
+            assertTrue(manager.scheduleRenderTaskPriority(live));
+            assertFalse(manager.scheduleRenderTaskPriority(live), "an equal queued task is not added twice");
 
-        long deadline = System.currentTimeMillis() + 20000;
-        while (finished.size() < 3 && System.currentTimeMillis() < deadline) Thread.sleep(10);
-        manager.stop();
+            awaitUntil(() -> finished.size() >= 3);
 
-        assertEquals(List.of("live", "full", "normal"), finished);
-        assertEquals(200, full.done.get());
+            assertEquals(List.of("live", "full", "normal"), finished);
+            assertEquals(200, full.done.get());
+        } finally {
+            manager.stop();
+            manager.awaitShutdown();
+        }
+    }
+
+    private static void awaitUntil(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 30000;
+        while (!condition.getAsBoolean()) {
+            if (System.currentTimeMillis() > deadline) fail("timed out");
+            Thread.sleep(5);
+        }
     }
 
     @Test

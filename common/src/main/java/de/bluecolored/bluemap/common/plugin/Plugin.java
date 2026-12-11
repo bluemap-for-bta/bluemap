@@ -34,14 +34,14 @@ import de.bluecolored.bluemap.common.live.LiveMarkersDataSupplier;
 import de.bluecolored.bluemap.common.live.LivePlayersDataSupplier;
 import de.bluecolored.bluemap.common.live.PluginLivePlayerInfoTransformer;
 import de.bluecolored.bluemap.common.plugin.skins.PlayerSkinUpdater;
+import de.bluecolored.bluemap.common.rendermanager.LiveUpdateStats;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
+import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
 import de.bluecolored.bluemap.common.rendermanager.RenderTask;
 import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
 import de.bluecolored.bluemap.common.rendermanager.serialization.BmMapAdapter;
 import de.bluecolored.bluemap.common.rendermanager.serialization.RenderTaskAdapter;
-import de.bluecolored.bluemap.common.rendermanager.LiveUpdateStats;
-import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.serialization.Vector2iAdapter;
 import de.bluecolored.bluemap.common.serverinterface.Server;
 import de.bluecolored.bluemap.common.serverinterface.ServerEventListener;
@@ -51,9 +51,6 @@ import de.bluecolored.bluemap.common.web.http.HttpServer;
 import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
-import de.bluecolored.bluemap.core.util.Grid;
-import com.flowpowered.math.vector.Vector3d;
-import de.bluecolored.bluemap.common.serverinterface.Player;
 import de.bluecolored.bluemap.core.map.hires.ArrayTileModel;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.storage.Storage;
@@ -63,8 +60,6 @@ import de.bluecolored.bluemap.core.util.nbt.LenientListAdapter;
 import de.bluecolored.bluemap.core.util.nbt.RegistryAdapter;
 import de.bluecolored.bluemap.core.util.stream.FilepartTransaction;
 import de.bluecolored.bluemap.core.world.World;
-import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
-import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import de.bluecolored.bluenbt.BlueNBT;
 import de.bluecolored.bluenbt.TypeToken;
 import lombok.AccessLevel;
@@ -114,9 +109,8 @@ public class Plugin implements ServerEventListener {
     private Logger webLogger;
 
     private Timer timer;
-    private java.util.concurrent.ScheduledFuture<?> liveUpdateStatsTask;
     private Map<String, MapUpdateService> mapUpdateServices;
-    private boolean checksPaused;
+    private BtaMapChecks btaChecks; // BlueMap for BTA
     private PlayerSkinUpdater skinUpdater;
     private PluginLivePlayerInfoTransformer livePlayerInfoTransformer;
 
@@ -285,18 +279,12 @@ public class Plugin implements ServerEventListener {
                 //initialize render manager
                 renderManager = new RenderManager();
 
-                // BlueMap for BTA: full map updates render the regions around online players first
-                RenderFocus.setPlayerRegions(this::playerRegions);
-
-                // BlueMap for BTA: opt-in summary of how quickly changes reach the map (core.conf live-update-stats)
-                LiveUpdateStats.setEnabled(coreConfig.isLiveUpdateStats());
-                if (coreConfig.isLiveUpdateStats())
-                    liveUpdateStatsTask = BlueMap.SCHEDULER.scheduleAtFixedRate(LiveUpdateStats::logSummary,
-                            LiveUpdateStats.INTERVAL_MINUTES, LiveUpdateStats.INTERVAL_MINUTES, TimeUnit.MINUTES);
-
                 // BlueMap for BTA: colours follow the live world's season (before anything renders)
-                // and re-render maps that were rendered with another resource pack
-                checkColorSeasons(true);
+                // and maps that were rendered with another resource pack are re-rendered
+                btaChecks = new BtaMapChecks(serverInterface, blueMap, pluginState, renderManager);
+                RenderFocus.setPlayerRegionsProvider(btaChecks::playerRegionsOf);
+                btaChecks.checkColorSeasons();
+                btaChecks.checkPackChange();
 
                 //update webapp and settings
                 if (webappConfig.isEnabled())
@@ -363,10 +351,23 @@ public class Plugin implements ServerEventListener {
                 TimerTask colorSeasonTask = new TimerTask() {
                     @Override
                     public void run() {
-                        checkColorSeasons();
+                        BtaMapChecks checks = btaChecks;
+                        if (checks != null) checks.checkColorSeasons();
                     }
                 };
-                timer.schedule(colorSeasonTask, TimeUnit.SECONDS.toMillis(5), TimeUnit.SECONDS.toMillis(5));
+                timer.schedule(colorSeasonTask, BtaMapChecks.COLOR_SEASON_CHECK_INTERVAL_MILLIS, BtaMapChecks.COLOR_SEASON_CHECK_INTERVAL_MILLIS);
+
+                // BlueMap for BTA: opt-in summary of how quickly changes reach the map (core.conf live-update-stats)
+                LiveUpdateStats.setEnabled(coreConfig.isLiveUpdateStats());
+                if (coreConfig.isLiveUpdateStats()) {
+                    long summaryInterval = TimeUnit.MINUTES.toMillis(LiveUpdateStats.SUMMARY_INTERVAL_MINUTES);
+                    timer.scheduleAtFixedRate(new TimerTask() {
+                        @Override
+                        public void run() {
+                            LiveUpdateStats.logSummary();
+                        }
+                    }, summaryInterval, summaryInterval);
+                }
 
                 //update all (non frozen) maps
                 Duration fullUpdateInterval = coreConfig.getFullUpdateInterval();
@@ -413,6 +414,7 @@ public class Plugin implements ServerEventListener {
 
                 //start render-manager
                 if (pluginState.isRenderThreadsEnabled()) {
+                    updateChecksPaused();
                     checkPausedByPlayerCount(); // <- this also starts the render-manager if it should start
                 } else {
                     Logger.global.logInfo("Render-Threads are STOPPED! Use the command 'bluemap start' to start them.");
@@ -436,111 +438,13 @@ public class Plugin implements ServerEventListener {
         this.unload(false);
     }
 
-    /** BlueMap for BTA: the region positions of the online players in the world of the given map. */
-    private Collection<Vector2i> playerRegions(BmMap map) {
-        ServerWorld serverWorld = serverInterface.getServerWorld(map.getWorld()).orElse(null);
-        if (serverWorld == null) return List.of();
-        Grid regionGrid = map.getWorld().getRegionGrid();
-        Set<Vector2i> regions = new HashSet<>();
-        for (Player player : serverInterface.getOnlinePlayers().values()) {
-            if (!serverWorld.equals(player.getWorld())) continue;
-            Vector3d position = player.getPosition();
-            regions.add(regionGrid.getCell(new Vector2i(
-                    (int) Math.floor(position.getX()),
-                    (int) Math.floor(position.getZ())
-            )));
-        }
-        return regions;
-    }
-
-    /**
-     * BlueMap for BTA: gives each BTA map's world its live colour season and re-renders a map (all tiles, normal
-     * queue) when the season differs from the one it was rendered with. The rendered season is kept in the plugin
-     * state, so a season change while the server was off is caught at the next start.
-     */
-    private synchronized void checkColorSeasons() {
-        checkColorSeasons(false);
-    }
-
-    /**
-     * A season change marks every chunk of the map as changed (the season is part of the chunk fingerprints, see
-     * {@code BtaRenderFingerprintRegion}), so regions are redrawn in the new colours as they're updated: the ones
-     * around online players right away (here), the rest with the next full update or when they change. A full redraw
-     * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
-     * threads busy most of the time.
-     *
-     * @param checkPack also compare the resource pack each map was rendered with to the loaded one (at load only:
-     *                  the pack doesn't change while loaded). A changed pack re-renders the whole map.
-     */
-    private synchronized void checkColorSeasons(boolean checkPack) {
-        BlueMapService blueMap = this.blueMap;
-        RenderManager renderManager = this.renderManager;
-        if (blueMap == null || renderManager == null) return;
-        try {
-            String packId = checkPack ? blueMap.getBtaPackId() : null;
-            for (BmMap map : blueMap.getMaps().values()) {
-                if (!(map.getWorld() instanceof BtaWorld world)) continue;
-                PluginState.MapState state = pluginState.getMapState(map);
-                String seasonChange = null, packChange = null;
-
-                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
-                if (season != null) {
-                    if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
-                    String rendered = state.getBtaColorSeason();
-                    if (!season.id().equals(rendered)) {
-                        state.setBtaColorSeason(season.id());
-                        if (rendered != null) seasonChange = "The season of map '" + map.getId() + "' changed (" +
-                                rendered + " -> " + season.id() + ")";
-                    }
-                }
-
-                // a frozen map keeps its old pack id until it's unfrozen: then it's re-rendered (see takeBtaPackChange)
-                if (!state.isUpdateEnabled()) continue;
-
-                if (packId != null) {
-                    String rendered = state.getBtaResourcePack();
-                    if (takeBtaPackChange(map)) packChange = "The resource pack of map '" +
-                            map.getId() + "' changed (" + rendered + " -> " + packId + ")";
-                }
-
-                if (packChange != null) {
-                    Logger.global.logInfo((seasonChange != null ? seasonChange + "; " : "") + packChange + ", re-rendering it ...");
-                    renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
-                } else if (seasonChange != null) {
-                    Collection<Vector2i> playerRegions = RenderFocus.getPlayerRegions(map);
-                    Logger.global.logInfo(seasonChange + ": redrawing " + (playerRegions.isEmpty() ? "regions as they're updated" :
-                            "the areas around players now, the rest as it's updated"));
-                    Grid regionGrid = world.getRegionGrid();
-                    for (Vector2i region : new HashSet<>(playerRegions)) {
-                        Vector2i center = regionGrid.getCellMin(region).add(regionGrid.getGridSize().div(2));
-                        renderManager.scheduleRenderTask(MapUpdatePreparationTask.builder()
-                                .map(map)
-                                .center(center)
-                                .radius(regionGrid.getGridSize().getX()) // the player's region and the ones around it
-                                .taskConsumer(renderManager::scheduleRenderTask)
-                                .build());
-                    }
-                }
-            }
-        } catch (RuntimeException ex) {
-            Logger.global.logError("Exception trying to check the seasons of the maps", ex);
-        }
-    }
-
     /**
      * BlueMap for BTA: records the loaded resource pack as the one the map is rendered with, and returns true if the
-     * map was rendered with another one (all of it must then be re-rendered). Used at load and when a map is
-     * unfrozen (a frozen map isn't re-rendered, so it keeps the old pack id until then).
+     * map was rendered with another one (all of it must then be re-rendered), see {@link BtaMapChecks#takePackChange}.
      */
-    public synchronized boolean takeBtaPackChange(BmMap map) {
-        BlueMapService blueMap = this.blueMap;
-        if (blueMap == null || !(map.getWorld() instanceof BtaWorld)) return false;
-        String packId = blueMap.getBtaPackId();
-        if (packId == null) return false;
-        PluginState.MapState state = pluginState.getMapState(map);
-        BtaPackChange.Action action = BtaPackChange.decide(state.getBtaResourcePack(), packId);
-        if (action != BtaPackChange.Action.NONE) state.setBtaResourcePack(packId);
-        return action == BtaPackChange.Action.RERENDER;
+    public boolean takeBtaPackChange(BmMap map) {
+        BtaMapChecks checks = btaChecks;
+        return checks != null && checks.takePackChange(map);
     }
 
     public void unload(boolean keepWebserver) {
@@ -548,10 +452,10 @@ public class Plugin implements ServerEventListener {
         try {
             synchronized (this) {
 
-                RenderFocus.setPlayerRegions(null);
-                if (liveUpdateStatsTask != null) liveUpdateStatsTask.cancel(false);
-                liveUpdateStatsTask = null;
+                // BlueMap for BTA: the static providers must not outlive this load
+                RenderFocus.setPlayerRegionsProvider(null);
                 LiveUpdateStats.setEnabled(false);
+                btaChecks = null;
 
                 //disable api
                 if (api != null) api.unregister();
@@ -781,7 +685,7 @@ public class Plugin implements ServerEventListener {
                     .regionCheckInterval(blueMap.getConfig().getCoreConfig().getRegionFileCheckInterval())
                     .onFullUpdate(instant -> pluginState.getMapState(map).setLastFullUpdate(instant))
                     .build();
-            watcher.setChecksPaused(checksPaused);
+            if (btaChecks != null) watcher.setChecksPaused(btaChecks.isChecksPaused()); // BlueMap for BTA
             watcher.start();
             mapUpdateServices.put(map.getId(), watcher);
         } catch (IOException ex) {
@@ -822,6 +726,7 @@ public class Plugin implements ServerEventListener {
             timer.schedule(new TimerTask() {
                 @Override
                 public void run() {
+                    updateChecksPaused();
                     checkPausedByPlayerCount();
                 }
             }, 1000);
@@ -830,25 +735,13 @@ public class Plugin implements ServerEventListener {
         }
     }
 
-    /**
-     * Pauses the fallback update checks of all maps while no players are online (see pause-checks-while-empty).
-     */
+    /** BlueMap for BTA: pauses the maps' background checks while no player is online. */
     private synchronized void updateChecksPaused() {
-        if (blueMap == null || mapUpdateServices == null) return;
-        boolean paused = blueMap.getConfig().getPluginConfig().isPauseChecksWhileEmpty() &&
-                getServerInterface().getOnlinePlayers().isEmpty();
-        if (paused != checksPaused) {
-            checksPaused = paused;
-            Logger.global.logInfo(paused ?
-                    "No players online: pausing background checks for world changes." :
-                    "Players online: resuming background checks for world changes.");
-        }
-        mapUpdateServices.values().forEach(service -> service.setChecksPaused(paused));
+        BtaMapChecks checks = btaChecks;
+        if (checks != null && mapUpdateServices != null) checks.updateChecksPaused(mapUpdateServices);
     }
 
     public boolean checkPausedByPlayerCount() {
-        updateChecksPaused();
-
         CoreConfig coreConfig = getBlueMap().getConfig().getCoreConfig();
         PluginConfig pluginConfig = getBlueMap().getConfig().getPluginConfig();
 

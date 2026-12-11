@@ -44,8 +44,8 @@ import de.bluecolored.bluemap.core.world.World;
 import de.bluecolored.bluemap.core.world.WorldLoader;
 import de.bluecolored.bluemap.core.world.WorldLoaderType;
 import de.bluecolored.bluemap.core.world.bta.BtaPlaceholderPack;
-import de.bluecolored.bluemap.core.world.bta.BtaResourcePacks;
 import de.bluecolored.bluemap.core.world.bta.BtaRegistry;
+import de.bluecolored.bluemap.core.world.bta.BtaResourcePacks;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -69,17 +69,16 @@ public class BlueMapService implements Closeable {
 
     // There is no Minecraft client jar to read pack formats from anymore, so the formats are fixed.
     // They only decide which overlays of packs (including BlueMap's resourceExtensions) apply.
-    // TODO(Phase 2): revisit together with the namespace decision for BTA blocks (see PLAN.md).
     private static final PackVersion RESOURCE_PACK_VERSION = new PackVersion(4, 0); // Minecraft 1.13, the earliest format upstream supported
     private static final PackVersion DATA_PACK_VERSION = new PackVersion(12, 0); // Minecraft 1.19.4, the earliest format upstream supported
-
 
     private final BlueMapConfiguration config;
     private final WebFilesManager webFilesManager;
 
     private ResourcePack resourcePack;
     private BtaResourcePacks.@Nullable Selection btaSelection; // the pack chosen for this service (see resolveBtaSelection)
-    private boolean btaSelectionResolved = false;
+    private boolean btaSelectionResolved;
+    private @Nullable Map<Path, BtaRegistry> btaRegistries; // loaded once (resource pack selection and placeholder pack)
     private @Nullable String preloadedBtaPackId; // the id of the pack inside a preloaded resource pack
     private final Map<String, World> worlds;
     private final Map<String, BmMap> maps;
@@ -124,7 +123,7 @@ public class BlueMapService implements Closeable {
                 webFilesManager.setFrom(config.getMapConfigs());
             }
             webFilesManager.setPlayerUpdateInterval(config.getPluginConfig().getPlayerUpdateInterval());
-            webFilesManager.setBtaResourcePack(!isBtaPackMissing());
+            webFilesManager.setBtaPackLoaded(!isBtaPackMissing());
             webFilesManager.saveSettings();
 
         } catch (IOException ex) {
@@ -324,7 +323,7 @@ public class BlueMapService implements Closeable {
                 ResourcePack resourcePack = new ResourcePack(RESOURCE_PACK_VERSION);
                 resourcePack.loadResources(packRoots);
                 this.resourcePack = resourcePack;
-                this.webFilesManager.setBtaResourcePack(!isBtaPackMissing());
+                this.webFilesManager.setBtaPackLoaded(!isBtaPackMissing());
             } catch (IOException | RuntimeException e) {
                 throw new ConfigurationException("Failed to parse resources!\n" +
                         "Is one of your resource-packs corrupted?", e);
@@ -503,7 +502,8 @@ public class BlueMapService implements Closeable {
     }
 
     /** The registries of all BTA maps, by registry file; files that fail to load are skipped (the map reports it). */
-    private Map<Path, BtaRegistry> loadBtaRegistries() {
+    private synchronized Map<Path, BtaRegistry> loadBtaRegistries() {
+        if (btaRegistries != null) return btaRegistries;
         Map<Path, BtaRegistry> registries = new LinkedHashMap<>();
         for (MapConfig mapConfig : config.getMapConfigs().values()) {
             if (mapConfig.getLoader() != WorldLoaderType.BTA || mapConfig.getWorld() == null) continue;
@@ -516,7 +516,7 @@ public class BlueMapService implements Closeable {
                 Logger.global.logDebug("Skipping BTA registry: " + ex);
             }
         }
-        return registries;
+        return btaRegistries = registries;
     }
 
     /**
