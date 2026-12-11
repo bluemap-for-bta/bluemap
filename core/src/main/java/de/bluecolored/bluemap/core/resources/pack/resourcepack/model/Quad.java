@@ -23,11 +23,12 @@
  */
 package de.bluecolored.bluemap.core.resources.pack.resourcepack.model;
 
-import com.google.gson.annotations.SerializedName;
+import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.pack.ResourcePool;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
 import de.bluecolored.bluemap.core.util.Direction;
+import de.bluecolored.bluemap.core.util.Key;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -68,13 +69,11 @@ public class Quad {
     private @Nullable String colorizer;
     private float @Nullable [] climate;
     // A see-through preview of a block at this offset (model space, blocks): drawn only while that space is empty
-    // (named explicitly: the models' Gson maps field names to snake_case)
-    @SerializedName("hideIfOccupied")
     private int @Nullable [] hideIfOccupied;
 
     /** Unit normal (right-hand rule over the first three corners); computed by {@link #optimize}. */
     private transient float nx, ny, nz;
-    /** The block side the normal points to most; decides which neighbour lights the face. */
+    /** The block side the normal points to most; decides which neighbor lights the face. */
     private transient Direction facing = Direction.UP;
 
     private Quad(Quad copyFrom) {
@@ -94,6 +93,22 @@ public class Quad {
         this.ny = copyFrom.ny;
         this.nz = copyFrom.nz;
         this.facing = copyFrom.facing;
+    }
+
+    /**
+     * A quad built in code (saved text and pixel images drawn at render time) instead of read from a model file:
+     * {@code vertices} as in the file ({@code [x, y, z, u, v]} per corner), the texture, the colour multiplied onto it
+     * ({@code 0xrrggbb}) and the light it emits.
+     */
+    public static Quad of(float[][] vertices, Key texture, int rgb, int light) {
+        Quad quad = new Quad();
+        quad.vertices = vertices;
+        quad.texture = new TextureVariable(new ResourcePath<>(texture.getFormatted()));
+        quad.light = light;
+        quad.colorR = (rgb >> 16 & 0xFF) / 255f;
+        quad.colorG = (rgb >> 8 & 0xFF) / 255f;
+        quad.colorB = (rgb & 0xFF) / 255f;
+        return quad;
     }
 
     public Quad copy() {

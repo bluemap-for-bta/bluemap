@@ -58,7 +58,7 @@ public final class BtaRenderFingerprint {
 
     private BtaRenderFingerprint() {}
 
-    public static int of(BtaCompound level) {
+    public static int compute(BtaCompound level) {
         int hash = 1;
         for (String key : new TreeSet<>(level.keys())) {
             if (IGNORED_KEYS.contains(key)) continue;

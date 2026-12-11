@@ -51,6 +51,14 @@ public class Model {
     private transient boolean culling = false;
     private transient boolean occluding = false;
 
+    /** BlueMap for BTA: a model of raw quads built in code (saved text, pixel images), without ambient occlusion. */
+    public static Model ofQuads(Quad[] quads) {
+        Model model = new Model();
+        model.quads = quads;
+        model.ambientocclusion = false;
+        return model;
+    }
+
     public Model(Map<String, TextureVariable> textures) {
         this.textures.putAll(textures);
     }
@@ -174,7 +182,7 @@ public class Model {
 
     /**
      * BlueMap for BTA: a quad model occludes like a full cube if quads cover all six sides of the block, and culls
-     * neighbouring faces if those quads are also fully opaque.
+     * neighboring faces if those quads are also fully opaque.
      */
     private void calculateQuadProperties(ResourcePool<Texture> texturePool) {
         if (quads == null) return;

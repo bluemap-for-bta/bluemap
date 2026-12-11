@@ -25,34 +25,34 @@ package de.bluecolored.bluemap.common.plugin;
 
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.util.Key;
-import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
+import de.bluecolored.bluemap.core.world.bta.BtaColorContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
 
 /**
- * The live worlds' colour seasons by dimension, provided by the server (which samples them on its
- * main thread). The plugin applies them to the maps' worlds and re-renders a map when its season changes. The server
+ * The live worlds' colour contexts by dimension, provided by the server (which samples them on its
+ * main thread). The plugin applies them to the maps' worlds and re-renders a map when its colour context changes. The server
  * mod installs the provider once at startup and it stays for the process, so the plugin's unload does not clear it.
  */
-public final class BtaColorSeasons {
+public final class BtaColorContexts {
 
-    private static volatile @Nullable Function<Key, BtaColorSeason> provider;
+    private static volatile @Nullable Function<Key, BtaColorContext> provider;
 
-    private BtaColorSeasons() {}
+    private BtaColorContexts() {}
 
-    /** Sets the function giving a dimension's current colour season, or null if unknown (null to clear). */
-    public static void setProvider(@Nullable Function<Key, BtaColorSeason> provider) {
-        BtaColorSeasons.provider = provider;
+    /** Sets the function giving a dimension's current colour context, or null if unknown (null to clear). */
+    public static void setProvider(@Nullable Function<Key, BtaColorContext> provider) {
+        BtaColorContexts.provider = provider;
     }
 
-    static @Nullable BtaColorSeason get(Key dimension) {
-        Function<Key, BtaColorSeason> p = provider;
+    static @Nullable BtaColorContext get(Key dimension) {
+        Function<Key, BtaColorContext> p = provider;
         if (p == null) return null;
         try {
             return p.apply(dimension);
         } catch (RuntimeException ex) {
-            Logger.global.logDebug("Failed to get the colour season of " + dimension + ": " + ex);
+            Logger.global.logDebug("Failed to get the colour context of " + dimension + ": " + ex);
             return null;
         }
     }

@@ -483,9 +483,12 @@ public class BlueMapService implements Closeable {
         }
         Logger.global.logInfo("Using the BTA resource pack " + selection.pack().getFileName());
         for (String warning : selection.result().warnings()) Logger.global.logWarning(warning);
-        if (!selection.unused().isEmpty()) {
-            List<String> names = new ArrayList<>();
-            for (Path unused : selection.unused()) names.add(unused.getFileName().toString());
+        // packs that can't be used were warned about already
+        List<String> names = new ArrayList<>();
+        for (Path unused : selection.unused()) {
+            if (!selection.warned().contains(unused)) names.add(unused.getFileName().toString());
+        }
+        if (!names.isEmpty()) {
             Logger.global.logInfo("Not used (a worse fit or older; delete them if you don't need them): " +
                     String.join(", ", names));
         }

@@ -44,8 +44,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Neighbour rules (btaNeighbours.json) and the indexed variant lookup they rely on. */
-public class BtaNeighbourRulesTest {
+/** Neighbor rules (btaNeighbors.json) and the indexed variant lookup they rely on. */
+public class BtaNeighborRulesTest {
 
     private static final Key FENCE = Key.parse("minecraft:block/fence");
     private static final Key PLANKS = Key.parse("minecraft:block/planks");
@@ -55,10 +55,10 @@ public class BtaNeighbourRulesTest {
         return new BlockState(id, Map.of("meta", String.valueOf(meta)));
     }
 
-    private static BtaNeighbourRules load(Path dir, String json) throws IOException {
-        Path file = dir.resolve("btaNeighbours.json");
+    private static BtaNeighborRules load(Path dir, String json) throws IOException {
+        Path file = dir.resolve("btaNeighbors.json");
         Files.writeString(file, json);
-        BtaNeighbourRules rules = new BtaNeighbourRules();
+        BtaNeighborRules rules = new BtaNeighborRules();
         rules.load(file);
         return rules;
     }
@@ -100,7 +100,7 @@ public class BtaNeighbourRulesTest {
         ByteBuffer data = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < 12; i++) data.putShort((short) (100 + i));
         String table = Base64.getEncoder().encodeToString(data.array());
-        BtaNeighbourRules rules = load(dir, """
+        BtaNeighborRules rules = load(dir, """
                 {"minecraft:block/fence": {
                   "positions": [[-1, 0, 0], [1, 0, 0]],
                   "metaClasses": [5, 9, 7],
@@ -109,20 +109,20 @@ public class BtaNeighbourRulesTest {
                 }}
                 """.formatted(table));
         Map<String, BlockState> world = new HashMap<>();
-        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
+        BtaNeighborRules.Neighbors neighbors = (dx, dy, dz) ->
                 world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
-        BtaNeighbourRules.Rule rule = rules.getRule(FENCE);
+        BtaNeighborRules.Rule rule = rules.getRule(FENCE);
         assertNotNull(rule);
 
-        assertEquals("100", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("100", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
         world.put("-1,0,0", state(PLANKS, 0));                 // first position group 1: + 1
-        assertEquals("101", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("101", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
         world.put("1,0,0", state(REPEATER, 0));                // second position group 2: + 2 * 2
-        assertEquals("105", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
-        assertEquals("111", rule.resolve(neighbours, state(FENCE, 1)).getProperties().get("m")); // class 9: + 6
-        assertEquals("-1", rule.resolve(neighbours, state(FENCE, 2)).getProperties().get("m"));  // class 7 not in the table
+        assertEquals("105", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("111", rule.resolve(neighbors, state(FENCE, 1)).getProperties().get("m")); // class 9: + 6
+        assertEquals("-1", rule.resolve(neighbors, state(FENCE, 2)).getProperties().get("m"));  // class 7 not in the table
         world.put("1,0,0", state(REPEATER, 1));                // group 9 is out of range
-        assertEquals("-1", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("-1", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
     }
 
     @Test
@@ -132,7 +132,7 @@ public class BtaNeighbourRulesTest {
         ByteBuffer data = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < 12; i++) data.putShort((short) (100 + i));
         String table = Base64.getEncoder().encodeToString(data.array());
-        BtaNeighbourRules rules = load(dir, """
+        BtaNeighborRules rules = load(dir, """
                 {"minecraft:block/fence": {
                   "positions": [[-1, 0, 0], [0, 1, 0], [1, 0, 0]],
                   "metaClasses": [5, 9],
@@ -144,25 +144,25 @@ public class BtaNeighbourRulesTest {
                 }}
                 """.formatted(table));
         Map<String, BlockState> world = new HashMap<>();
-        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
+        BtaNeighborRules.Neighbors neighbors = (dx, dy, dz) ->
                 world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
-        BtaNeighbourRules.Rule rule = rules.getRule(FENCE);
+        BtaNeighborRules.Rule rule = rules.getRule(FENCE);
         assertNotNull(rule);
 
-        assertEquals("100", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("100", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
         world.put("1,0,0", state(PLANKS, 0));                  // first cluster class 1: + 1
-        assertEquals("101", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("101", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
         world.put("-1,0,0", state(PLANKS, 0));                 // still class 1
-        assertEquals("101", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("101", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
         world.put("0,1,0", state(REPEATER, 0));                // second cluster: class 1 in meta class 5 (+ 2)
-        assertEquals("103", rule.resolve(neighbours, state(FENCE, 0)).getProperties().get("m"));
-        assertEquals("111", rule.resolve(neighbours, state(FENCE, 1)).getProperties().get("m")); // class 2 in 9: 6 + 1 + 4
+        assertEquals("103", rule.resolve(neighbors, state(FENCE, 0)).getProperties().get("m"));
+        assertEquals("111", rule.resolve(neighbors, state(FENCE, 1)).getProperties().get("m")); // class 2 in 9: 6 + 1 + 4
     }
 
     @Test
     public void thinFenceFollowsBtaRule(@TempDir Path dir) throws IOException {
         Key pane = Key.parse("minecraft:block/fence_steel");
-        BtaNeighbourRules rules = load(dir, """
+        BtaNeighborRules rules = load(dir, """
                 {"minecraft:block/fence_steel": {
                   "positions": [[-1, 0, 0], [0, 0, -1], [0, 0, 1], [1, 0, 0]],
                   "groups": [{"minecraft:block/planks": 1, "minecraft:block/fence_steel": 1},
@@ -172,28 +172,28 @@ public class BtaNeighbourRulesTest {
                   "thinFence": true
                 }}
                 """);
-        BtaNeighbourRules.Rule rule = rules.getRule(pane);
+        BtaNeighborRules.Rule rule = rules.getRule(pane);
         Map<String, BlockState> world = new HashMap<>();
-        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
+        BtaNeighborRules.Neighbors neighbors = (dx, dy, dz) ->
                 world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
         BlockState self = state(pane, 0);
 
         // alone: just the post
         assertEquals(Map.of("north", "none", "east", "none", "south", "none", "west", "none", "post", "true"),
-                rule.resolve(neighbours, self).getProperties());
+                rule.resolve(neighbors, self).getProperties());
 
         // straight north-south line: no post, top pieces
         world.put("0,0,-1", state(PLANKS, 0));
         world.put("0,0,1", state(PLANKS, 0));
         assertEquals(Map.of("north", "top", "east", "none", "south", "top", "west", "none", "post", "false"),
-                rule.resolve(neighbours, self).getProperties());
+                rule.resolve(neighbors, self).getProperties());
 
         // the same pane above, also a straight line: side pieces below it, still no post
         world.put("0,1,0", self);
         world.put("0,1,-1", state(PLANKS, 0));
         world.put("0,1,1", state(PLANKS, 0));
         assertEquals(Map.of("north", "side", "east", "none", "south", "side", "west", "none", "post", "false"),
-                rule.resolve(neighbours, self).getProperties());
+                rule.resolve(neighbors, self).getProperties());
 
         // a pane two below that is a corner (connects north only): the whole run gets a post
         world.put("0,-1,0", self);
@@ -201,16 +201,16 @@ public class BtaNeighbourRulesTest {
         world.put("0,-1,1", state(PLANKS, 0));
         world.put("0,-2,0", self);
         world.put("0,-2,-1", state(PLANKS, 0));
-        assertEquals("true", rule.resolve(neighbours, self).getProperties().get("post"));
+        assertEquals("true", rule.resolve(neighbors, self).getProperties().get("post"));
 
         // a different block in between ends the run
         world.put("0,-1,0", state(PLANKS, 0));
-        assertEquals("false", rule.resolve(neighbours, self).getProperties().get("post"));
+        assertEquals("false", rule.resolve(neighbors, self).getProperties().get("post"));
     }
 
     @Test
     public void firstPackWins(@TempDir Path dir) throws IOException {
-        BtaNeighbourRules rules = load(dir, oneGroupRule(10));
+        BtaNeighborRules rules = load(dir, oneGroupRule(10));
         Path other = dir.resolve("other.json");
         Files.writeString(other, oneGroupRule(20));
         rules.load(other);

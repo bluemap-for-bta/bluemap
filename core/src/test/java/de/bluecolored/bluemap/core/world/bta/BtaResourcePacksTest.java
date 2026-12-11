@@ -38,11 +38,11 @@ import static org.junit.jupiter.api.Assertions.*;
 public class BtaResourcePacksTest {
 
     private static final String MODS = "{\"id\":\"minecraft\",\"version\":\"8.0.1\"}";
-    private static final String FULL = BtaExtractedPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\",\"mod:block/ore\"],\"skippedBlocks\":[]");
-    private static final String PARTIAL = BtaExtractedPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\"],\"skippedBlocks\":[]");
+    private static final String FULL = BtaPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\",\"mod:block/ore\"],\"skippedBlocks\":[]");
+    private static final String PARTIAL = BtaPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\"],\"skippedBlocks\":[]");
 
     private static Path pack(Path dir, String name, String info, long modified) throws IOException {
-        Path pack = BtaExtractedPackCheckTest.pack(dir, name, info);
+        Path pack = BtaPackCheckTest.pack(dir, name, info);
         Files.setLastModifiedTime(pack, FileTime.fromMillis(modified));
         return pack;
     }
@@ -50,7 +50,7 @@ public class BtaResourcePacksTest {
     @Test
     public void bestFitWinsOverNewer(@TempDir Path dir) throws IOException {
         Path regDir = Files.createDirectory(dir.resolve("reg"));
-        BtaRegistry registry = BtaExtractedPackCheckTest.registry(regDir, MODS, "minecraft:block/stone", "mod:block/ore");
+        BtaRegistry registry = BtaPackCheckTest.registry(regDir, MODS, "minecraft:block/stone", "mod:block/ore");
         Path full = pack(dir, "bluemap-bta-resources-aaaa.zip", FULL, 1_000_000);
         Path partial = pack(dir, "bluemap-bta-resources-bbbb.zip", PARTIAL, 2_000_000);
         Files.writeString(dir.resolve("other.zip"), "not a pack");
@@ -65,7 +65,7 @@ public class BtaResourcePacksTest {
     @Test
     public void newestWinsAmongEqualFits(@TempDir Path dir) throws IOException {
         Path regDir = Files.createDirectory(dir.resolve("reg"));
-        BtaRegistry registry = BtaExtractedPackCheckTest.registry(regDir, MODS, "minecraft:block/stone");
+        BtaRegistry registry = BtaPackCheckTest.registry(regDir, MODS, "minecraft:block/stone");
         Path oldest = pack(dir, "bluemap-bta-resources-bbbb.zip", PARTIAL, 1_000_000);
         Path newer = pack(dir, "bluemap-bta-resources-cccc.zip", PARTIAL, 3_000_000);
         Path middle = pack(dir, "bluemap-bta-resources-dddd.zip", PARTIAL, 2_000_000);
@@ -79,7 +79,7 @@ public class BtaResourcePacksTest {
 
     @Test
     public void packOfAnotherFormatIsNeverUsed(@TempDir Path dir) throws IOException {
-        BtaRegistry registry = BtaExtractedPackCheckTest.registry(Files.createDirectory(dir.resolve("reg")), MODS, "minecraft:block/stone");
+        BtaRegistry registry = BtaPackCheckTest.registry(Files.createDirectory(dir.resolve("reg")), MODS, "minecraft:block/stone");
         String otherFormat = PARTIAL.replace("\"format\":" + BtaResourcePacks.PACK_FORMAT, "\"format\":" + (BtaResourcePacks.PACK_FORMAT + 1));
         Path wrong = pack(dir, "bluemap-bta-resources-eeee.zip", otherFormat, 9_000_000); // the newest
         assertNull(BtaResourcePacks.select(dir, List.of(registry)));

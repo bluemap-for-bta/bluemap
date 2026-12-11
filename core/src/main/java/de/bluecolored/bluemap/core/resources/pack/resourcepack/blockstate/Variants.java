@@ -55,7 +55,7 @@ public class Variants {
     private @Nullable VariantSet defaultVariant;
 
     /**
-     * BlueMap for BTA: if every variant's condition is one property with the same key (e.g. BTA's neighbour variants
+     * BlueMap for BTA: if every variant's condition is one property with the same key (e.g. BTA's neighbor variants
      * {@code n=...}, thousands for redstone wire), the variants by value, so a lookup doesn't test them one by one.
      * The first variant of a value wins, as in the scan.
      */

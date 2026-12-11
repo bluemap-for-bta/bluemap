@@ -122,8 +122,8 @@ public class ExtendedBlock implements BlockAccess {
     }
 
     @Override
-    public @Nullable BtaCompound getBtaTileEntity() {
-        return blockAccess.getBtaTileEntity();
+    public @Nullable BtaCompound getBtaBlockEntity() {
+        return blockAccess.getBtaBlockEntity();
     }
 
     @Override

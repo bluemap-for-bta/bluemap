@@ -81,8 +81,8 @@ public interface Chunk {
 
     default @Nullable BlockEntity getBlockEntity(int x, int y, int z) { return null; }
 
-    /** BlueMap for BTA: the saved data of the tile entity at a block position (world coordinates), or null. */
-    default @Nullable BtaCompound getBtaTileEntity(int x, int y, int z) { return null; }
+    /** BlueMap for BTA: the saved data of the block entity at a block position (world coordinates), or null. */
+    default @Nullable BtaCompound getBtaBlockEntity(int x, int y, int z) { return null; }
 
     default void iterateBlockEntities(Consumer<BlockEntity> consumer) { }
 

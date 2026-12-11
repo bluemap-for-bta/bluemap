@@ -199,19 +199,11 @@ public class ResourceModelRenderer implements BlockRenderer {
 
     /**
      * BlueMap for BTA: renders one raw {@link Quad}, the same way {@link #createElementFace} renders a box face (light
-     * from the neighbour it faces, cave removal, cullface, tint, emission, AO and map colour), but with explicit
+     * from the neighbor it faces, cave removal, cullface, tint, emission, AO and map colour), but with explicit
      * corners and UVs.
      */
     private void buildModelQuadResource(Quad quad, TileModelView blockModel) {
-        // BlueMap for BTA: a preview of a block to place (e.g. a multiblock's missing part) only shows where nothing is
-        int[] occupied = quad.getHideIfOccupied();
-        if (occupied != null && occupied.length == 3) {
-            occupiedOffset.set(occupied[0], occupied[1], occupied[2]);
-            if (variant.isTransformed()) occupiedOffset.rotateAndScale(variant.getTransformMatrix());
-            ExtendedBlock there = block.getNeighborBlock(
-                    Math.round(occupiedOffset.x), Math.round(occupiedOffset.y), Math.round(occupiedOffset.z));
-            if (!there.getBlockState().isAir()) return;
-        }
+        if (isHiddenByOccupant(quad)) return;
 
         Direction faceDir = quad.getFacing();
         float[][] v = quad.getVertices();
@@ -280,24 +272,7 @@ public class ResourceModelRenderer implements BlockRenderer {
                 v[3][3] / 16f, v[3][4] / 16f
         );
 
-        if (quad.getColorizer() != null) {
-            // BlueMap for BTA: a fixed-climate colour in the current season (held grass, leaves, ...)
-            float[] climate = quad.getClimate();
-            colorizerCalculators.computeIfAbsent(quad.getColorizer(),
-                    name -> new BtaColorizerCalculator(resourcePack, name, null))
-                    .getColorAt(block, climate != null && climate.length == 2 ? climate[0] : 1.0, climate != null && climate.length == 2 ? climate[1] : 0.7, colorizerColor);
-            tileModel.setColor(face1, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());
-            tileModel.setColor(face2, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());
-        } else if (quad.getTintindex() >= 0) {
-            if (tintColor.a < 0) {
-                blockColorCalculator.getBlockColor(block, tintColor);
-            }
-            tileModel.setColor(face1, tintColor.r * quad.getColorR(), tintColor.g * quad.getColorG(), tintColor.b * quad.getColorB());
-            tileModel.setColor(face2, tintColor.r * quad.getColorR(), tintColor.g * quad.getColorG(), tintColor.b * quad.getColorB());
-        } else {
-            tileModel.setColor(face1, quad.getColorR(), quad.getColorG(), quad.getColorB());
-            tileModel.setColor(face2, quad.getColorR(), quad.getColorG(), quad.getColorB());
-        }
+        setQuadColor(tileModel, face1, face2, quad);
 
         int emissiveBlockLight = Math.max(blockLight, quad.getLight());
         tileModel.setBlocklight(face1, emissiveBlockLight);
@@ -320,26 +295,62 @@ public class ResourceModelRenderer implements BlockRenderer {
         blockModel.scale(BLOCK_SCALE, BLOCK_SCALE, BLOCK_SCALE);
 
         // top faces contribute to the map colour
-        if (faceRotationVector.y > 0.01 && texturePath != null) {
-            Texture texture = texturePath.getResource(textureProvider);
-            if (texture != null) {
-                mapColor.set(texture.getColorPremultiplied());
-                if (tintColor.a >= 0) {
-                    mapColor.multiply(tintColor);
-                }
+        if (faceRotationVector.y > 0.01 && texturePath != null) addMapColor(texturePath, sunLight, blockLight);
+    }
 
-                float combinedLight = Math.max(sunLight / 15f, blockLight / 15f);
-                combinedLight = (1 - renderSettings.getAmbientLight()) * combinedLight + renderSettings.getAmbientLight();
-                mapColor.r *= combinedLight;
-                mapColor.g *= combinedLight;
-                mapColor.b *= combinedLight;
+    /** BlueMap for BTA: a preview of a block to place (e.g. a multiblock's missing part) only shows where nothing is. */
+    private boolean isHiddenByOccupant(Quad quad) {
+        int[] occupied = quad.getHideIfOccupied();
+        if (occupied == null || occupied.length != 3) return false;
+        occupiedOffset.set(occupied[0], occupied[1], occupied[2]);
+        if (variant.isTransformed()) occupiedOffset.rotateAndScale(variant.getTransformMatrix());
+        ExtendedBlock there = block.getNeighborBlock(
+                Math.round(occupiedOffset.x), Math.round(occupiedOffset.y), Math.round(occupiedOffset.z));
+        return !there.getBlockState().isAir();
+    }
 
-                if (mapColor.a > blockColorOpacity)
-                    blockColorOpacity = mapColor.a;
-
-                blockColor.add(mapColor);
+    /** BlueMap for BTA: the quad's colour times its fixed-climate colour (held grass, leaves), the block tint or neither. */
+    private void setQuadColor(TileModel tileModel, int face1, int face2, Quad quad) {
+        float r = quad.getColorR(), g = quad.getColorG(), b = quad.getColorB();
+        if (quad.getColorizer() != null) {
+            float[] climate = quad.getClimate();
+            colorizerCalculators.computeIfAbsent(quad.getColorizer(),
+                    name -> new BtaColorizerCalculator(resourcePack, name, null))
+                    .getColorAt(block, climate != null && climate.length == 2 ? climate[0] : 1.0, climate != null && climate.length == 2 ? climate[1] : 0.7, colorizerColor);
+            r *= colorizerColor.r;
+            g *= colorizerColor.g;
+            b *= colorizerColor.b;
+        } else if (quad.getTintindex() >= 0) {
+            if (tintColor.a < 0) {
+                blockColorCalculator.getBlockColor(block, tintColor);
             }
+            r *= tintColor.r;
+            g *= tintColor.g;
+            b *= tintColor.b;
         }
+        tileModel.setColor(face1, r, g, b);
+        tileModel.setColor(face2, r, g, b);
+    }
+
+    /** BlueMap for BTA: adds the (lit) texture colour of a top-facing quad to the block's map colour. */
+    private void addMapColor(ResourcePath<Texture> texturePath, int sunLight, int blockLight) {
+        Texture texture = texturePath.getResource(textureProvider);
+        if (texture == null) return;
+        mapColor.set(texture.getColorPremultiplied());
+        if (tintColor.a >= 0) {
+            mapColor.multiply(tintColor);
+        }
+
+        float combinedLight = Math.max(sunLight / 15f, blockLight / 15f);
+        combinedLight = (1 - renderSettings.getAmbientLight()) * combinedLight + renderSettings.getAmbientLight();
+        mapColor.r *= combinedLight;
+        mapColor.g *= combinedLight;
+        mapColor.b *= combinedLight;
+
+        if (mapColor.a > blockColorOpacity)
+            blockColorOpacity = mapColor.a;
+
+        blockColor.add(mapColor);
     }
 
     private final VectorM3f faceRotationVector = new VectorM3f(0, 0, 0);
@@ -575,7 +586,7 @@ public class ResourceModelRenderer implements BlockRenderer {
 
     private float testAo(VectorM3f vertex, Direction dir){
         Vector3i dirVec = dir.toVector();
-        // BlueMap for BTA: neighbours shade by their occlusion strength (BTA's leaves partly), not all or nothing
+        // BlueMap for BTA: neighbors shade by their occlusion strength (BTA's leaves partly), not all or nothing
         float occluding = 0;
 
         int x = 0;

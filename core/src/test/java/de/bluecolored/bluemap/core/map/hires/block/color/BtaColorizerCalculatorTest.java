@@ -28,7 +28,7 @@ import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.ColorMap;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.math.Color;
-import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
+import de.bluecolored.bluemap.core.world.bta.BtaColorContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -59,19 +59,19 @@ public class BtaColorizerCalculatorTest {
         pack.getColormaps().put(Key.minecraft("colormap/grass/overworld_summer"), uniform(0x000004));
         BtaColorizerCalculator grass = new BtaColorizerCalculator(pack, "grass", null);
 
-        assertEquals(4, rgb(grass.colorMap(new BtaColorSeason("overworld_summer", null, "overworld", false))));
-        assertEquals(1, rgb(grass.colorMap(new BtaColorSeason("overworld_fall", null, "overworld", false))));
-        assertEquals(3, rgb(grass.colorMap(new BtaColorSeason("overworld_winter", "winter", "overworld", false))));
-        assertEquals(2, rgb(grass.colorMap(BtaColorSeason.of(Key.minecraft("nether")))));
-        assertNull(new BtaColorizerCalculator(pack, "oak", null).colorMap(BtaColorSeason.of(Key.minecraft("overworld"))));
+        assertEquals(4, rgb(grass.colorMap(new BtaColorContext("overworld_summer", null, "overworld", false))));
+        assertEquals(1, rgb(grass.colorMap(new BtaColorContext("overworld_fall", null, "overworld", false))));
+        assertEquals(3, rgb(grass.colorMap(new BtaColorContext("overworld_winter", "winter", "overworld", false))));
+        assertEquals(2, rgb(grass.colorMap(BtaColorContext.of(Key.minecraft("nether")))));
+        assertNull(new BtaColorizerCalculator(pack, "oak", null).colorMap(BtaColorContext.of(Key.minecraft("overworld"))));
     }
 
     @Test
     public void colorMapFilesAndId() {
-        BtaColorSeason season = new BtaColorSeason("overworld_spring", "hell", "overworld", true);
+        BtaColorContext season = new BtaColorContext("overworld_spring", "hell", "overworld", true);
         assertEquals(List.of("overworld_spring", "hell", "overworld", "default"), season.colorMapFiles());
-        assertEquals("overworld_spring/hell/overworld/retro", season.id());
-        assertEquals(List.of("drift", "default"), BtaColorSeason.of(Key.minecraft("drift")).colorMapFiles());
+        assertEquals("overworld_spring/hell/overworld/retro", season.fingerprint());
+        assertEquals(List.of("drift", "default"), BtaColorContext.of(Key.minecraft("drift")).colorMapFiles());
     }
 
 }

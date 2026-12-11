@@ -45,9 +45,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Blocks whose look depends on their neighbours ({@code btaNeighbours.json}, written by the client
+ * Blocks whose look depends on their neighbors ({@code btaNeighbors.json}, written by the client
  * export). BTA keeps no connection state in the world, so the state used to pick the model is made up from the
- * neighbours: for each position the rule names, the neighbour's group (0 for anything not listed, e.g. air), plus
+ * neighbors: for each position the rule names, the neighbor's group (0 for anything not listed, e.g. air), plus
  * the block's own meta class, give the model's index in the rule's table (variant {@code m=<model>}).
  * <pre>
  * "minecraft:block/fence_planks_oak": {
@@ -70,12 +70,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * instead of 104,976 (each side is not connected, flat or climbing).
  * {@code "thinFence"}: BTA's thin fences (panes: paper wall, chainlink and steel fence; {@code
  * BlockModelGenericFenceThin}) also depend on the blocks above and below, further than the positions reach. For
- * them the state is made up with BTA's own rule instead: the four positions are the sides (a neighbour in a group
+ * them the state is made up with BTA's own rule instead: the four positions are the sides (a neighbor in a group
  * other than 0 connects); {@code north}/{@code east}/{@code south}/{@code west} are {@code none}, {@code top} or
  * {@code side} ({@code side} when the same block above also connects that way); {@code post} is true unless the
  * block is a straight line, and also then when any block of the same kind in its vertical run isn't one.
  */
-public class BtaNeighbourRules {
+public class BtaNeighborRules {
 
     private static final Gson GSON = new Gson();
 
@@ -110,7 +110,7 @@ public class BtaNeighbourRules {
 
     /** The block states around a block, by offset. */
     @FunctionalInterface
-    public interface Neighbours {
+    public interface Neighbors {
         BlockState get(int dx, int dy, int dz);
     }
 
@@ -124,7 +124,7 @@ public class BtaNeighbourRules {
         }
     }
 
-    /** A neighbour block's group: the same for every meta, or by meta (metas past the end: group 0). */
+    /** A neighbor block's group: the same for every meta, or by meta (metas past the end: group 0). */
     record Group(int all, int @Nullable [] byMeta) {
         int get(int meta) {
             if (byMeta == null) return all;
@@ -170,18 +170,18 @@ public class BtaNeighbourRules {
         }
 
         /** BTA's {@code canConnectTo}: whether the block at offset {@code oy} (above or below) connects to side {@code d}. */
-        private boolean connects(Neighbours neighbours, int oy, int d) {
+        private boolean connects(Neighbors neighbors, int oy, int d) {
             int i = thinFenceSides[d];
             int[] p = positions[i];
-            BlockState neighbour = neighbours.get(p[0], p[1] + oy, p[2]);
-            Group group = groups[i].get(neighbour.getId());
-            return group != null && group.get(meta(neighbour)) != 0;
+            BlockState neighbor = neighbors.get(p[0], p[1] + oy, p[2]);
+            Group group = groups[i].get(neighbor.getId());
+            return group != null && group.get(meta(neighbor)) != 0;
         }
 
         /** BTA's {@code BlockLogicFenceThin.shouldDrawColumn_do}: anything but a straight line. */
-        private boolean column(Neighbours neighbours, int oy) {
-            boolean north = connects(neighbours, oy, 0), east = connects(neighbours, oy, 1);
-            boolean south = connects(neighbours, oy, 2), west = connects(neighbours, oy, 3);
+        private boolean column(Neighbors neighbors, int oy) {
+            boolean north = connects(neighbors, oy, 0), east = connects(neighbors, oy, 1);
+            boolean south = connects(neighbors, oy, 2), west = connects(neighbors, oy, 3);
             boolean lineNorthSouth = north && south, lineEastWest = east && west;
             return !lineNorthSouth && !lineEastWest
                     || lineNorthSouth && lineEastWest
@@ -190,24 +190,24 @@ public class BtaNeighbourRules {
         }
 
         /** BTA's {@code shouldDrawColumn}: also when any block of the same kind in the vertical run needs one. */
-        private boolean post(Neighbours neighbours, Key id) {
-            if (column(neighbours, 0)) return true;
+        private boolean post(Neighbors neighbors, Key id) {
+            if (column(neighbors, 0)) return true;
             int top = 0;
-            while (top < MAX_RUN && neighbours.get(0, top + 1, 0).getId().equals(id)) top++;
-            for (int oy = top; oy > -MAX_RUN && (oy == 0 || neighbours.get(0, oy, 0).getId().equals(id)); oy--) {
-                if (oy != 0 && column(neighbours, oy)) return true;
+            while (top < MAX_RUN && neighbors.get(0, top + 1, 0).getId().equals(id)) top++;
+            for (int oy = top; oy > -MAX_RUN && (oy == 0 || neighbors.get(0, oy, 0).getId().equals(id)); oy--) {
+                if (oy != 0 && column(neighbors, oy)) return true;
             }
             return false;
         }
 
-        private BlockState resolveThinFence(Neighbours neighbours, BlockState state) {
+        private BlockState resolveThinFence(Neighbors neighbors, BlockState state) {
             Key id = state.getId();
-            boolean sameAbove = neighbours.get(0, 1, 0).getId().equals(id);
+            boolean sameAbove = neighbors.get(0, 1, 0).getId().equals(id);
             StringBuilder code = new StringBuilder(5);
             for (int d = 0; d < 4; d++) {
-                code.append(!connects(neighbours, 0, d) ? 'n' : sameAbove && connects(neighbours, 1, d) ? 's' : 't');
+                code.append(!connects(neighbors, 0, d) ? 'n' : sameAbove && connects(neighbors, 1, d) ? 's' : 't');
             }
-            code.append(post(neighbours, id) ? 'p' : '-');
+            code.append(post(neighbors, id) ? 'p' : '-');
             return states.computeIfAbsent(code.toString(), c -> {
                 Map<String, String> properties = new HashMap<>();
                 for (int d = 0; d < 4; d++) {
@@ -218,9 +218,9 @@ public class BtaNeighbourRules {
             });
         }
 
-        BlockState resolve(Neighbours neighbours, BlockState state) {
-            if (thinFenceSides != null) return resolveThinFence(neighbours, state);
-            int model = modelTable.model(this, neighbours, state);
+        BlockState resolve(Neighbors neighbors, BlockState state) {
+            if (thinFenceSides != null) return resolveThinFence(neighbors, state);
+            int model = modelTable.model(this, neighbors, state);
             return modelTable.states.computeIfAbsent(model, m -> new BlockState(state.getId(), Map.of("m", Integer.toString(m))));
         }
 
@@ -289,7 +289,7 @@ public class BtaNeighbourRules {
                 this.classes = classes;
             }
 
-            int model(Rule rule, Neighbours neighbours, BlockState state) {
+            int model(Rule rule, Neighbors neighbors, BlockState state) {
                 int meta = meta(state);
                 // without metaClasses every meta is one class: the table's first
                 Integer index = rule.metaClasses == null ? Integer.valueOf(0) : classIndex.get(rule.metaClass(meta));
@@ -297,9 +297,9 @@ public class BtaNeighbourRules {
                 int[] groups = new int[rule.positions.length];
                 for (int i = 0; i < rule.positions.length; i++) {
                     int[] p = rule.positions[i];
-                    BlockState neighbour = neighbours.get(p[0], p[1], p[2]);
-                    Group group = rule.groups[i].get(neighbour.getId());
-                    int g = group == null ? 0 : group.get(meta(neighbour));
+                    BlockState neighbor = neighbors.get(p[0], p[1], p[2]);
+                    Group group = rule.groups[i].get(neighbor.getId());
+                    int g = group == null ? 0 : group.get(meta(neighbor));
                     if (g < 0 || g >= groupCounts[i]) return -1;
                     groups[i] = g;
                 }

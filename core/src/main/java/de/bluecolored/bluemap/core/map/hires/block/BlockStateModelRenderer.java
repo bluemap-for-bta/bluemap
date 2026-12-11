@@ -83,7 +83,7 @@ public class BlockStateModelRenderer {
     private boolean isBtaRetro(BlockNeighborhood block) {
         if (!resourcePack.hasBtaRetroStates()) return false;
         BtaWorld world = BtaWorld.of(block);
-        return world != null && world.getColorSeason().retro();
+        return world != null && world.getColorContext().retro();
     }
 
     private final Color variantColor = new Color();
@@ -92,9 +92,9 @@ public class BlockStateModelRenderer {
 
         // BlueMap for BTA: in retro world types, blocks with a retro look use it (exported as a block of its own)
         if (isBtaRetro(block)) blockState = resourcePack.getBtaRetroState(blockState);
-        // BlueMap for BTA: blocks whose look depends on their neighbours pick their model by those neighbours
-        blockState = resourcePack.getBtaNeighbourRules().resolve(block, blockState);
-        // BlueMap for BTA: blocks whose look depends on their tile entity's saved data (statue pose, spawner mob, ...)
+        // BlueMap for BTA: blocks whose look depends on their neighbors pick their model by those neighbors
+        blockState = resourcePack.getBtaNeighborRules().resolve(block, blockState);
+        // BlueMap for BTA: blocks whose look depends on their block entity's saved data (statue pose, spawner mob, ...)
         blockState = resourcePack.getBtaBlockEntityRules().resolve(block, blockState);
 
         var stateResource = resourcePack.getBlockState(blockState);

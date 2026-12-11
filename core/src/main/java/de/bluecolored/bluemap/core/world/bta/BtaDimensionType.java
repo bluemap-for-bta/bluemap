@@ -43,9 +43,9 @@ public class BtaDimensionType implements DimensionType {
 
     BtaDimensionType(BtaRegistry.DimensionInfo info) {
         // BTA's nether is the only dimension with a ceiling and without sky light.
-        this.hasSkylight = !info.isHasCeiling();
-        this.hasCeiling = info.isHasCeiling();
-        this.ambientLight = info.isHasCeiling() ? 0.1f : 0f;
+        this.hasSkylight = !info.isCeiling();
+        this.hasCeiling = info.isCeiling();
+        this.ambientLight = info.isCeiling() ? 0.1f : 0f;
         this.minY = info.getMinY();
         this.height = info.getMaxY() - info.getMinY() + 1;
         this.fixedTime = null;

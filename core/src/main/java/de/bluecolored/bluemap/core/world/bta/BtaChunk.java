@@ -74,7 +74,7 @@ public class BtaChunk implements Chunk {
             sections[index] = section;
         }
         this.hasBlocks = anyBlocks;
-        this.renderFingerprint = withRenderFingerprint ? BtaRenderFingerprint.of(level) : 0;
+        this.renderFingerprint = withRenderFingerprint ? BtaRenderFingerprint.compute(level) : 0;
         this.temperature = climateOrNull(level.getDoubleArray("TemperatureMap"));
         this.humidity = climateOrNull(level.getDoubleArray("HumidityMap"));
         Map<Long, BtaCompound> tileEntities = null;
@@ -91,7 +91,7 @@ public class BtaChunk implements Chunk {
     }
 
     @Override
-    public @Nullable BtaCompound getBtaTileEntity(int x, int y, int z) {
+    public @Nullable BtaCompound getBtaBlockEntity(int x, int y, int z) {
         return tileEntities == null ? null : tileEntities.get(position(x, y, z));
     }
 
@@ -146,8 +146,8 @@ public class BtaChunk implements Chunk {
     public BlockState getBlockState(int x, int y, int z) {
         Section section = getSection(y);
         if (section == null || !section.hasBlocks()) return BlockState.AIR;
-        int state = section.state(index(x, y, z));
-        return registry.getBlockState(state >>> 8, state & 0xFF);
+        int packed = section.packedBlock(index(x, y, z));
+        return registry.getBlockState(packed >>> 8, packed & 0xFF);
     }
 
     @Override
@@ -270,8 +270,8 @@ public class BtaChunk implements Chunk {
             return palette != null || raw != null;
         }
 
-        /** The block state at the index as (id << 8 | meta). */
-        int state(int index) {
+        /** The packed block (block state) at the index as (id << 8 | meta). */
+        int packedBlock(int index) {
             if (raw != null) return raw[index];
             if (palette == null || indices == null) return 0;
             return palette[indices[index] & 0xFF];

@@ -36,7 +36,7 @@ class BtaQuadFieldsTest {
     void btaQuadFieldsAreRead() {
         Quad quad = ResourcesGson.INSTANCE.fromJson("""
                 {"vertices": [[0,0,0,0,0],[0,16,0,0,16],[16,16,0,16,16],[16,0,0,16,0]], "texture": "minecraft:block/stone",
-                 "color": "#ff0000", "colorizer": "grass", "climate": [0.5, 0.25], "hideIfOccupied": [1, 0, -2]}
+                 "color": "#ff0000", "colorizer": "grass", "climate": [0.5, 0.25], "hide_if_occupied": [1, 0, -2]}
                 """, Quad.class);
         assertArrayEquals(new int[] {1, 0, -2}, quad.getHideIfOccupied());
         assertEquals("#ff0000", quad.getColor());

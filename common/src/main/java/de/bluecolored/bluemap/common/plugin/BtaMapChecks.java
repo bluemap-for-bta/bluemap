@@ -36,7 +36,7 @@ import de.bluecolored.bluemap.common.serverinterface.ServerWorld;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
 import de.bluecolored.bluemap.core.util.Grid;
-import de.bluecolored.bluemap.core.world.bta.BtaColorSeason;
+import de.bluecolored.bluemap.core.world.bta.BtaColorContext;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 
 import java.util.Collection;
@@ -53,8 +53,8 @@ import java.util.Set;
  */
 class BtaMapChecks {
 
-    /** How often the plugin runs {@link #checkColorSeasons()}. */
-    static final long COLOR_SEASON_CHECK_INTERVAL_MILLIS = 5000;
+    /** How often the plugin runs {@link #checkColorContexts()}. */
+    static final long COLOR_CONTEXT_CHECK_INTERVAL_MILLIS = 5000;
 
     private final Server serverInterface;
     private final BlueMapService blueMap;
@@ -98,25 +98,25 @@ class BtaMapChecks {
      * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
      * threads busy most of the time.
      */
-    synchronized void checkColorSeasons() {
+    synchronized void checkColorContexts() {
         try {
             for (BmMap map : blueMap.getMaps().values()) {
                 if (!(map.getWorld() instanceof BtaWorld world)) continue;
-                BtaColorSeason season = BtaColorSeasons.get(world.getDimension());
-                if (season == null) continue;
+                BtaColorContext context = BtaColorContexts.get(world.getDimension());
+                if (context == null) continue;
 
-                if (!season.equals(world.getColorSeason())) world.setColorSeason(season);
+                if (!context.equals(world.getColorContext())) world.setColorContext(context);
 
                 PluginState.MapState state = pluginState.getMapState(map);
-                String rendered = state.getBtaColorSeason();
-                if (season.id().equals(rendered)) continue;
-                state.setBtaColorSeason(season.id());
+                String rendered = state.getBtaColorContext();
+                if (context.fingerprint().equals(rendered)) continue;
+                state.setBtaColorContext(context.fingerprint());
                 // a frozen map isn't redrawn (the season is part of what its next update compares against)
                 if (rendered == null || !state.isUpdateEnabled()) continue;
 
                 Collection<Vector2i> playerRegions = RenderFocus.getPlayerRegions(map);
                 Logger.global.logInfo("The season of map '" + map.getId() + "' changed (" + rendered + " -> " +
-                        season.id() + "): redrawing " + (playerRegions.isEmpty() ? "regions as they're updated" :
+                        context.fingerprint() + "): redrawing " + (playerRegions.isEmpty() ? "regions as they're updated" :
                         "the areas around players now, the rest as it's updated"));
                 scheduleRegionsAround(map, world, playerRegions);
             }

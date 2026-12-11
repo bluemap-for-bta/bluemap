@@ -83,7 +83,7 @@ class BtaVariantRotationTest {
         assertEquals(0.5, c.z, 1e-5);
     }
 
-    /** {@code btaYRotation} turns every part by meta; the part index finds the same parts as testing them all. */
+    /** {@code bta_y_rotation} turns every part by meta; the part index finds the same parts as testing them all. */
     @Test
     void blockstateRotationAndPartIndex() {
         StringBuilder parts = new StringBuilder("{\"when\": {}, \"apply\": {\"model\": \"a:base\"}}"); // empty: always
@@ -92,7 +92,7 @@ class BtaVariantRotationTest {
         }
         parts.append(", {\"when\": {\"meta\": \"1\", \"plant\": \"3|7\"}, \"apply\": {\"model\": \"a:extra\"}}");
         BlockState blockState = ResourcesGson.INSTANCE.fromJson(
-                "{\"btaYRotation\": {\"90.0\": \"1\"}, \"multipart\": [" + parts + "]}", BlockState.class);
+                "{\"bta_y_rotation\": {\"90.0\": \"1\"}, \"multipart\": [" + parts + "]}", BlockState.class);
         for (int meta = 0; meta < 2; meta++) {
             for (int plant = 0; plant < 42; plant++) {
                 Map<String, String> properties = new HashMap<>();

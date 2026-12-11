@@ -97,8 +97,8 @@ public class Block implements BlockAccess {
     }
 
     @Override
-    public @Nullable BtaCompound getBtaTileEntity() {
-        return getChunk().getBtaTileEntity(x, y, z);
+    public @Nullable BtaCompound getBtaBlockEntity() {
+        return getChunk().getBtaBlockEntity(x, y, z);
     }
 
     @Override

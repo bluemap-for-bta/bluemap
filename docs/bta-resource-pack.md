@@ -15,7 +15,7 @@ from a fixed seed, and the client's tick counter (`Minecraft.ticksRan`) reads 0 
 animated by it (colour cycles, e.g. the Aether's jebber orb) are recorded at their first frame. Looks animated by the
 system clock still differ between exports; they rename the pack but draw the same blocks. With several, it loads the
 one that fits the BTA maps best (fewest server blocks missing from it, then fewest mods on both sides with different
-versions; see `BtaExtractedPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
+versions; see `BtaPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
 unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first:
 
 1. Packs in the `packs` folder of the config (admin overrides)
@@ -29,6 +29,10 @@ The pack's `bluemap-bta-extract.json` has a `format` number, which must equal `B
 exporter's `PackExporter.FORMAT`; both change together whenever the export output changes). A pack with another number
 is not used: the server logs "<pack> was exported by another version of the client mod (format X, this server
 needs Y): export it again". There is no support for earlier formats.
+
+Format 46 renamed three names in the pack: the file `btaNeighbours.json` is now `btaNeighbors.json`, and the quad key
+`hideIfOccupied` and the blockstate key `btaYRotation` are now `hide_if_occupied` and `bta_y_rotation` (the keys the
+models' and blockstates' JSON reader expects for these fields).
 
 ## Raw-face models (`quads`)
 
@@ -55,13 +59,13 @@ block models. A model may have `elements`, `quads` or both; quads are rendered a
   units (0–16). The face is visible from the side where the corners run counter-clockwise (right-hand normal), like an
   element face. Quads with a different number of corners are ignored.
 - `texture`: texture variable (`#name`) or texture path, as in element faces.
-- `cullface` (optional): the face is hidden when the neighbour on that side culls, as in element faces.
+- `cullface` (optional): the face is hidden when the neighbor on that side culls, as in element faces.
 - `tintindex` (optional, default -1): 0 or above applies the block colour (`blockColors.json`).
 - `light` (optional, default 0): block light the face emits, like an element's `light_emission`.
 
 Lighting, cave removal, ambient occlusion and the low-res map colour work as for element faces; the side the normal
-points to most decides which neighbour lights the face. A model whose quads cover all six sides of the block counts
-as a full block for occlusion, and culls its neighbours' faces when those quads are fully opaque.
+points to most decides which neighbor lights the face. A model whose quads cover all six sides of the block counts
+as a full block for occlusion, and culls its neighbors' faces when those quads are fully opaque.
 
 Code: `core/.../resources/pack/resourcepack/model/Quad.java`, `Model.getQuads()`,
 `core/.../map/hires/block/ResourceModelRenderer.buildModelQuadResource`.
@@ -69,7 +73,7 @@ Code: `core/.../resources/pack/resourcepack/model/Quad.java`, `Model.getQuads()`
 ## Fluids
 
 BTA fluids use BlueMap's liquid renderer (`"renderer": "bluemap:liquid"` in the blockstate variant, model textures
-`still` and `flow`), which shapes the surface from the neighbouring fluid levels. Two additions make it work for BTA:
+`still` and `flow`), which shapes the surface from the neighboring fluid levels. Two additions make it work for BTA:
 
 - **Level from metadata:** a block state without a `level` property takes its fluid level from `meta` (BTA: 0 =
   source, 1–7 = flowing, 8 and up = falling). `BlockState.getLiquidLevel()`.
@@ -80,15 +84,15 @@ BTA fluids use BlueMap's liquid renderer (`"renderer": "bluemap:liquid"` in the 
 
 The exporter takes the textures from what BTA draws on a lone source block: top face = `still`, side face = `flow`.
 
-## Neighbour rules (`btaNeighbours.json`)
+## Neighbor rules (`btaNeighbors.json`)
 
 BTA saves no connection state: fences, panes, redstone wire, snowy grass, rope, fire on walls and connected glass
-ask the world about their neighbours while drawing. The exporter finds out generically which neighbour positions a
+ask the world about their neighbors while drawing. The exporter finds out generically which neighbor positions a
 block's model reads (reads for lighting and for hiding faces don't count), sorts every block state into groups by
 the picture it produces at each of those positions (group 0: what an empty position looks like), and renders every
-combination. The renderer makes up a block state from the real neighbours (the block's own meta class and one group per
+combination. The renderer makes up a block state from the real neighbors (the block's own meta class and one group per
 position), and the blockstate has a variant per model (see the model tables below).
-`assets/<ns>/btaNeighbours.json` describes how:
+`assets/<ns>/btaNeighbors.json` describes how:
 
 ```json
 {
@@ -102,11 +106,11 @@ position), and the blockstate has a variant per model (see the model tables belo
 
 - `positions`: offsets from the block.
 - `metaClasses` (optional): the block's own meta values by look (missing: class 0, also past the end).
-- `groups`: per position, the group of each neighbour block: one number for all its meta values, or a list by meta
+- `groups`: per position, the group of each neighbor block: one number for all its meta values, or a list by meta
   (past the end: 0). Blocks not listed are group 0.
 
 Packs higher in the order win per block. A variant the table can't produce falls back to the blockstate's `""`
-variant (the block alone). `BtaNeighbourRules`, `BlockStateModelRenderer.renderModel`.
+variant (the block alone). `BtaNeighborRules`, `BlockStateModelRenderer.renderModel`.
 
 **Model tables:** a variant per combination would get big. Redstone wire has over a million
 combinations, which took more than a gigabyte of server memory. The exporter therefore writes the model of every
@@ -146,17 +150,17 @@ Redstone wire: its 12 positions are four sides (below, level, above), each only 
 
 - **BTA's own redstone wire** (in every pack) skips most of the rendering: the classes of each side are found against
   the other sides' representatives until nothing changes, and only those combinations are rendered (27,216 instead
-  of 1.68 million; `NeighbourTable.refine`). This relies on BTA's wire depending on each side alone, which was
+  of 1.68 million; `NeighborTable.refine`). This relies on BTA's wire depending on each side alone, which was
   checked against its full table for BTA 8.0.1: every one of the 1.68 million combinations matches. Its grouping
-  still renders every power level (an unpowered wire reacts to powered and unpowered neighbours differently).
+  still renders every power level (an unpowered wire reacts to powered and unpowered neighbors differently).
 - **Every other block** (mods included) has all combinations rendered, as nothing can be assumed about it. The
-  finished table is then compacted exactly (`NeighbourTable.factor`: clusters are merged while that makes the table
+  finished table is then compacted exactly (`NeighborTable.factor`: clusters are merged while that makes the table
   smaller, and the result is checked against every entry); if nothing is gained, the plain table is written.
 
 **Thin fences** (`"thinFence": true`; BTA's panes: paper wall, chainlink and steel fence, and mod blocks drawn with
 `BlockModelGenericFenceThin`) also depend on blocks further away: a straight piece gets a post when any block of the
 same kind in its vertical run isn't straight, and a side shows its "top" look unless the same block above connects
-that way as well. The positions are then the four sides (a neighbour in a group other than 0 connects), and the state
+that way as well. The positions are then the four sides (a neighbor in a group other than 0 connects), and the state
 is made with BTA's rule (`BlockLogicFenceThin.shouldDrawColumn`, `BlockModelGenericFenceThin`) as properties
 `north`/`east`/`south`/`west` (`none`, `top`, `side`) and `post` (`true`/`false`). The exporter writes a multipart
 blockstate with the pieces: the post, and per side its top and side look.
@@ -179,15 +183,15 @@ instead of being tested one by one; the first variant of a value still wins, as 
   mods that do.
 - `water` on a retro world type stays uncoloured, as in BTA.
 
-The season comes from the live world (`BtaWorld.getColorSeason`, set by the server); without it (CLI), the
-dimension's map is used. `BtaColorizerCalculator`, `BtaColorSeason`.
+The season comes from the live world (`BtaWorld.getColorContext`, set by the server); without it (CLI), the
+dimension's map is used. `BtaColorizerCalculator`, `BtaColorContext`.
 
 ## Corner shading (`occlusionStrength`)
 
-BTA darkens the corners of a face by averaging how strongly the neighbouring cells shade (its
+BTA darkens the corners of a face by averaging how strongly the neighboring cells shade (its
 `getAmbientOcclusionStrength`: 1 for opaque cubes, 0.8 for leaves with the Tree Shadows video setting on, 0 for glass
 and most non-cubes). `blockProperties.json` accepts `"occlusionStrength": <0-1>` for such partial casters; BlueMap's
-corner test adds the neighbours' strengths instead of counting occluding neighbours. Without it, a block shades with 1
+corner test adds the neighbors' strengths instead of counting occluding neighbors. Without it, a block shades with 1
 if it is `occluding`, else 0 (upstream behaviour). `BlockProperties.getOcclusionStrength`, `ResourceModelRenderer.testAo`.
 
 The exporter writes `occluding` and `occlusionStrength` from BTA's strength, and `"ambientocclusion": false` on the
@@ -206,13 +210,13 @@ exporter writes one model and turns it per meta:
 
 `y` turns clockwise seen from above, around the block's centre: x' = x cos y - z sin y, z' = x sin y + z cos y
 (block units, centre 0.5). Lighting and face culling of a turned face use the nearest of the six sides. The exporter
-only turns models drawn entirely by a tile entity, when every corner of the turned copy matches the recording within
+only turns models drawn entirely by a block entity, when every corner of the turned copy matches the recording within
 1/100 model unit. `BtaVariantRotationTest`.
 
-## Saved tile entity data (`btaBlockEntities.json`)
+## Saved block entity data (`btaBlockEntities.json`)
 
-Some blocks look the way their tile entity's saved data says: a statue's pose, a spawner's mob, a sign's picture.
-The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
+Some blocks look the way their block entity's saved data says: a statue's pose, a spawner's mob, a sign's picture.
+The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaBlockEntity`), and
 `assets/<ns>/btaBlockEntities.json` names the saved fields that change a block's look:
 
 ```json
@@ -227,7 +231,7 @@ The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
 - `path`: where the value is saved: keys separated by dots; `Key[Name=Value]` picks the first compound in the list
   `Key` whose `Name` is `Value` (e.g. `Armor[Slot=0].id`). Whole numbers are read as decimal text, strings as they
   are.
-- `default`: used when there is no tile entity, the field is missing, or its value isn't in `values` (the values the
+- `default`: used when there is no block entity, the field is missing, or its value isn't in `values` (the values the
   export recorded).
 - Several paths joined with `+` (`"PlantedId+PlantedData"`, `"item.id+item.Damage"`) make one value, the parts
   joined with `/` (a missing later part counts as 0). A joined value the export didn't record falls back to the first
@@ -236,12 +240,12 @@ The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
 The block's blockstate is then a multipart one keyed by `meta` and these properties. A field that only adds to the
 look (a sign picture) is a part of its own; a field that changes it (a statue pose, a spawner mob) has a whole model
 per value. Each part is listed once: the facing is applied to all of a block's parts by meta
-(`btaYRotation`: angle to meta values), and a part that is the same for several looks lists all their meta values
+(`bta_y_rotation`: angle to meta values), and a part that is the same for several looks lists all their meta values
 (no `meta` at all when it applies to every one):
 
 ```json
 {
-  "btaYRotation": {"22.5": "1|17|33", "45.0": "2|18|34"},
+  "bta_y_rotation": {"22.5": "1|17|33", "45.0": "2|18|34"},
   "multipart": [
     {"when": {"pose": "3"}, "apply": {"model": "...statue_stone_lower/3"}},
     {"when": {"meta": "0|1|2|16|17|18", "picture": "6"}, "apply": {"model": "bluemap-bta:extracted/shared/40"}}
@@ -250,7 +254,7 @@ per value. Each part is listed once: the facing is applied to all of a block's p
 ```
 
 A value of an added field can also change the block's own model: a mod's block model may read
-the tile entity (the Aether draws a jar's dirt as Aether dirt when the plant is an Aether plant). The base part then
+the block entity (the Aether draws a jar's dirt as Aether dirt when the plant is an Aether plant). The base part then
 lists the values it applies to, and each other look of the block gets a part listing its values:
 
 ```json
@@ -295,7 +299,7 @@ A rule may also have `attachments`: things drawn from saved data that aren't a f
 Text and pixel models are built when a block is rendered and kept in a small cache. `BtaBlockEntityRules`,
 `BtaBlockEntityRulesTest`.
 
-Packs higher in the order win per block. Changed tile entity data re-renders the chunk (the render fingerprint counts
+Packs higher in the order win per block. Changed block entity data re-renders the chunk (the render fingerprint counts
 `TileEntities`). `BtaBlockEntityRules`, `BlockStateModelRenderer.renderModel`, `BtaBlockEntityRulesTest`.
 
 ## Retro world types (`<id>.retro`)
@@ -305,12 +309,12 @@ old look: it asks `BlockModel.isRetro()`. BTA 8.0.1's own retro looks are blocks
 `grass_retro`), exported like any block; mods use `isRetro()` (the Aether's dungeon doors switch to retro textures).
 The export answers `isRetro()` itself (whatever world the player is in), notes which blocks asked, and draws those again with yes. A block whose
 retro look differs is written a second time as a block of its own, under its id + `.retro`
-(`aether:block/door_dungeon_bronze.retro`): blockstate, models, colours, properties, neighbour and tile entity rules, the same
-formats as any block. The neighbour tables of a retro block still name the neighbours by their own ids.
+(`aether:block/door_dungeon_bronze.retro`): blockstate, models, colours, properties, neighbor and block entity rules, the same
+formats as any block. The neighbor tables of a retro block still name the neighbors by their own ids.
 
-The server knows a world's type (`BtaColorSeason.retro`, sampled from the live world). In a retro world,
+The server knows a world's type (`BtaColorContext.retro`, sampled from the live world). In a retro world,
 `BlockStateModelRenderer.renderModel` swaps a block's state for its `.retro` one (`ResourcePack.getBtaRetroState`:
-same properties, cached; a block without one stays as it is) before the neighbour and tile entity rules. A mod model
+same properties, cached; a block without one stays as it is) before the neighbor and block entity rules. A mod model
 that checks the world type in its own way, not through `isRetro()`, isn't covered. `BtaRetroStateTest`.
 
 The export always draws Fancy leaves, whatever the player's Leaves Quality setting.
@@ -350,12 +354,12 @@ A quad may instead (or as well) have `"colorizer": "<name>"` (and optionally `"c
 default `[1.0, 0.7]`): it is coloured from that colour map at that fixed climate in the world's current season, as
 BTA colours items such as grass and leaves (held by statues). `BtaColorizerCalculator.getColorAt`.
 
-## Previews of blocks to place (`hideIfOccupied`)
+## Previews of blocks to place (`hide_if_occupied`)
 
-A raw-face quad may have `"hideIfOccupied": [dx, dy, dz]` (model space, in blocks, turned with the variant): it is
+A raw-face quad may have `"hide_if_occupied": [dx, dy, dz]` (model space, in blocks, turned with the variant): it is
 drawn only while the block at that offset is air. The exporter sets it on faces a tile entity renderer draws
 see-through outside its own block, e.g. Catalyst's preview of the blocks a multiblock still needs (the game draws a
 piece only where its block is missing; where a different block stands it draws a red one, which the map leaves out).
 See-through drawing keeps its opacity: the texture is copied with its alpha scaled (`<texture>_a<alpha>`).
 `ResourceModelRenderer.buildModelQuadResource`. Reading that far also needed `BlockNeighborhood` to tell a block a
-multiple of its cache size away from the block itself (upstream only read close neighbours).
+multiple of its cache size away from the block itself (upstream only read close neighbors).

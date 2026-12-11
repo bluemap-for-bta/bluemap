@@ -32,7 +32,7 @@ import de.bluecolored.bluemap.core.resources.BlockColorsConfig;
 import de.bluecolored.bluemap.core.resources.BlockPropertiesConfig;
 import de.bluecolored.bluemap.core.resources.BtaBlockEntityRules;
 import de.bluecolored.bluemap.core.resources.BtaFont;
-import de.bluecolored.bluemap.core.resources.BtaNeighbourRules;
+import de.bluecolored.bluemap.core.resources.BtaNeighborRules;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
 import de.bluecolored.bluemap.core.resources.pack.Pack;
@@ -93,7 +93,7 @@ public class ResourcePack extends Pack {
 
     private final BlockColorsConfig blockColorsConfig;
     private final BlockPropertiesConfig blockPropertiesConfig;
-    @Getter private final BtaNeighbourRules btaNeighbourRules; // BlueMap for BTA
+    @Getter private final BtaNeighborRules btaNeighborRules; // BlueMap for BTA
     @Getter private final BtaBlockEntityRules btaBlockEntityRules; // BlueMap for BTA
     @Getter private final BtaFont btaFont = new BtaFont(); // BlueMap for BTA
 
@@ -116,7 +116,7 @@ public class ResourcePack extends Pack {
 
         this.blockColorsConfig = new BlockColorsConfig();
         this.blockPropertiesConfig = new BlockPropertiesConfig();
-        this.btaNeighbourRules = new BtaNeighbourRules();
+        this.btaNeighborRules = new BtaNeighborRules();
         this.btaBlockEntityRules = new BtaBlockEntityRules();
 
         this.blockStateCache = Caches.build(this::loadBlockState);
@@ -311,10 +311,10 @@ public class ResourcePack extends Pack {
                         }
                     }, BlueMap.THREAD_POOL),
 
-                    // BlueMap for BTA: neighbour rules (blocks whose look depends on their neighbours)
-                    loadBtaFiles(root, "btaNeighbours.json", btaNeighbourRules::load),
+                    // BlueMap for BTA: neighbor rules (blocks whose look depends on their neighbors)
+                    loadBtaFiles(root, "btaNeighbors.json", btaNeighborRules::load),
 
-                    // BlueMap for BTA: block entity rules (blocks whose look depends on their saved tile entity data)
+                    // BlueMap for BTA: block entity rules (blocks whose look depends on their saved block entity data)
                     loadBtaFiles(root, "btaBlockEntities.json", btaBlockEntityRules::load),
 
                     // BlueMap for BTA: the game's font (text on signs)
@@ -420,8 +420,8 @@ public class ResourcePack extends Pack {
     /**
      * BlueMap for BTA: the state to draw in a retro world. Blocks that are drawn differently in retro world types (a
      * mod's model asking BTA's {@code isRetro()}, e.g. the Aether's dungeon doors) are exported a second time under
-     * their id + {@code .retro}; the state then uses that id, with the same properties. Blocks without one are returned unchanged. Neighbour and tile entity rules are looked up
-     * with the returned id; the neighbours themselves keep their ids.
+     * their id + {@code .retro}; the state then uses that id, with the same properties. Blocks without one are returned unchanged. Neighbor and block entity rules are looked up
+     * with the returned id; the neighbors themselves keep their ids.
      */
     public de.bluecolored.bluemap.core.world.BlockState getBtaRetroState(de.bluecolored.bluemap.core.world.BlockState blockState) {
         return btaRetroStateCache.get(blockState);

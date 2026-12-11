@@ -49,9 +49,10 @@ import java.util.stream.Collectors;
  * BTA rounds it.
  * <pre>
  * {"pages": ["bluemap-bta:block/te/font/0", ...], "chatColors": ["#ffffff", ...],
- *  "chars": {"65": [advance, x0, x1, y0, y1, u0, u1, v0, v1, page], "32": [advance], ...}}
+ *  "chars": {"65": [advance, x0, x1, y0, y1, u0, u1, v0, v1, page, ox0, ox1, oy0, oy1, ou0, ou1, ov0, ov1], "32": [advance], ...}}
  * </pre>
- * Glyph rectangles are relative to the pen (font units, y down), texture coordinates 0-16.
+ * Glyph rectangles are relative to the pen (font units, y down), texture coordinates 0-16. The outline values (the
+ * last eight) are optional.
  */
 public class BtaFont {
 
@@ -59,15 +60,41 @@ public class BtaFont {
     private static final String CODES = "0123456789abcdefklmnopr+-";
     /** How far after {@code §<} the closing {@code >} of a colour code may be. */
     private static final int COLOR_CODE_REACH = 8;
+    /** How many {@code §+} can be open at once. */
+    private static final int MAX_STYLE_DEPTH = 15;
 
     private final List<Key> pages = new ArrayList<>();
     private @Nullable Key outlinePage;
     /** A plain white texture, for underlines and strikethroughs. */
     private @Nullable Key white;
     private final int[] chatColors = new int[16];
-    private final Map<Character, double[]> glyphs = new HashMap<>();
+    private final Map<Character, FontChar> chars = new HashMap<>();
     private char[] drawable = new char[0]; // the characters scrambled text can show, see load
     private boolean loaded;
+
+    /** A character of the exported font: how far it moves the pen, and what it draws (nothing for a space). */
+    private record FontChar(double advance, @Nullable Shape shape) {
+
+        /** The glyph's rectangle (relative to the pen) and texture coordinates on a page, and its outline if exported. */
+        record Shape(double x0, double x1, double y0, double y1, double u0, double u1, double v0, double v1, int page,
+                     @Nullable OutlineShape outline) {}
+
+        /** The outline's rectangle (relative to the pen) and texture coordinates on the outline page. */
+        record OutlineShape(double x0, double x1, double y0, double y1, double u0, double u1, double v0, double v1) {}
+
+        static FontChar parse(JsonArray a) {
+            double advance = a.get(0).getAsDouble();
+            if (a.size() < 10) return new FontChar(advance, null);
+            OutlineShape outline = a.size() < 18 ? null : new OutlineShape(d(a, 10), d(a, 11), d(a, 12), d(a, 13),
+                    d(a, 14), d(a, 15), d(a, 16), d(a, 17));
+            return new FontChar(advance, new Shape(d(a, 1), d(a, 2), d(a, 3), d(a, 4), d(a, 5), d(a, 6), d(a, 7), d(a, 8),
+                    (int) d(a, 9), outline));
+        }
+
+        private static double d(JsonArray a, int index) {
+            return a.get(index).getAsDouble();
+        }
+    }
 
     /** Loads the font unless one is loaded already (higher priority packs come first). */
     public synchronized void load(Path file) throws IOException {
@@ -83,14 +110,11 @@ public class BtaFont {
         JsonArray colors = root.getAsJsonArray("chatColors");
         for (int i = 0; i < 16 && i < colors.size(); i++) chatColors[i] = Integer.parseInt(colors.get(i).getAsString().substring(1), 16);
         for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("chars").entrySet()) {
-            JsonArray a = e.getValue().getAsJsonArray();
-            double[] g = new double[a.size()];
-            for (int i = 0; i < g.length; i++) g[i] = a.get(i).getAsDouble();
-            glyphs.put((char) Integer.parseInt(e.getKey()), g);
+            chars.put((char) Integer.parseInt(e.getKey()), FontChar.parse(e.getValue().getAsJsonArray()));
         }
         // BTA picks scrambled characters from the first 32767 codes that have a glyph
-        drawable = glyphs.entrySet().stream()
-                .filter(e -> e.getValue().length >= 10 && e.getKey() < 32767)
+        drawable = chars.entrySet().stream()
+                .filter(e -> e.getValue().shape() != null && e.getKey() < 32767)
                 .map(Map.Entry::getKey).sorted()
                 .map(String::valueOf).collect(Collectors.joining()).toCharArray();
         loaded = true;
@@ -112,10 +136,6 @@ public class BtaFont {
     public record Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline,
                         double @Nullable [] slant) {
 
-        Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline) {
-            this(x, y, u, v, page, rgb, outline, null);
-        }
-
         /**
          * Italic (BTA's font vertex shader): the glyph's shader quad (top {@code slant[0]}, height {@code slant[1]}
          * + 3) leans by +1 font unit at its top to -1 at its bottom; 0 if not italic.
@@ -128,6 +148,57 @@ public class BtaFont {
     /** A glyph's outline (BTA's {@code §p} / glowing sign text): quad, texture coordinates on {@code page}. */
     public record Outline(double[] x, double[] y, double[] u, double[] v, Key page) {}
 
+    /** The text style at some point of a line: colour and what is switched on, with the {@code §+} stack. */
+    private static final class Style {
+
+        private record Saved(int rgb, boolean bold, boolean outlined, boolean italic, boolean underline, boolean strike,
+                             boolean obfuscated) {}
+
+        private final int baseRgb;
+        private final Saved[] stack = new Saved[MAX_STYLE_DEPTH];
+        private int depth;
+        int rgb;
+        boolean bold, outlined, italic, underline, strike, obfuscated;
+
+        Style(int baseRgb, boolean baseOutline) {
+            this.baseRgb = baseRgb;
+            this.rgb = baseRgb;
+            this.outlined = baseOutline;
+        }
+
+        /** Applies one of the style codes {@code klmnopr+-} (the colours are the caller's). */
+        void apply(char code) {
+            switch (code) {
+                case 'l' -> bold = true;
+                case 'p' -> outlined = true;
+                case 'o' -> italic = true;
+                case 'n' -> underline = true;
+                case 'm' -> strike = true;
+                case 'k' -> obfuscated = true;
+                case 'r' -> { // BTA: back to the base colour, no styles
+                    rgb = baseRgb;
+                    bold = outlined = italic = underline = strike = obfuscated = false;
+                }
+                case '+' -> {
+                    if (depth < stack.length) stack[depth++] = new Saved(rgb, bold, outlined, italic, underline, strike, obfuscated);
+                }
+                case '-' -> {
+                    if (depth > 0) {
+                        Saved s = stack[--depth];
+                        rgb = s.rgb();
+                        bold = s.bold();
+                        outlined = s.outlined();
+                        italic = s.italic();
+                        underline = s.underline();
+                        strike = s.strike();
+                        obfuscated = s.obfuscated();
+                    }
+                }
+                default -> {}
+            }
+        }
+    }
+
     /** The index of the {@code >} closing the {@code §<rrggbb>} code that starts at {@code start}, or -1 if it isn't one. */
     private static int findColorEnd(String line, int start) {
         int limit = Math.min(line.length(), start + 2 + COLOR_CODE_REACH);
@@ -137,27 +208,25 @@ public class BtaFont {
         return -1;
     }
 
+    /** The index of the last character of the {@code §} code that starts at {@code start}, or -1 if there is none. */
+    private static int codeEnd(String line, int start) {
+        if (line.charAt(start) != '§' || start + 1 >= line.length()) return -1;
+        char next = line.charAt(start + 1);
+        if (next == '<') return findColorEnd(line, start);
+        return CODES.indexOf(next) >= 0 ? start + 1 : -1;
+    }
+
     /** BTA's width of a line ({@code ceil} of the advances, codes skipped, bold not counted). */
     public int width(String line) {
         double width = 0;
-        int length = line.length();
-        for (int i = 0; i < length; i++) {
-            char c = line.charAt(i);
-            if (c == '§' && i + 1 < length) {
-                char next = line.charAt(i + 1);
-                if (next == '<') {
-                    int end = findColorEnd(line, i);
-                    if (end >= 0) {
-                        i = end;
-                        continue;
-                    }
-                } else if (CODES.indexOf(next) >= 0) {
-                    i++;
-                    continue;
-                }
+        for (int i = 0; i < line.length(); i++) {
+            int end = codeEnd(line, i);
+            if (end >= 0) {
+                i = end;
+                continue;
             }
-            double[] g = glyphs.get(c);
-            if (g != null) width += g[0];
+            FontChar c = chars.get(line.charAt(i));
+            if (c != null) width += c.advance();
         }
         return (int) Math.ceil(width);
     }
@@ -174,110 +243,75 @@ public class BtaFont {
     public List<Glyph> layout(String line, double startX, int baseRgb, boolean baseOutline) {
         List<Glyph> out = new ArrayList<>();
         double x = startX;
-        int rgb = baseRgb;
-        boolean bold = false, outlined = baseOutline, italic = false, underline = false, strike = false, obfuscated = false;
-        int[] stackRgb = new int[16];
-        boolean[] stackBold = new boolean[16], stackOutline = new boolean[16], stackItalic = new boolean[16],
-                stackUnderline = new boolean[16], stackStrike = new boolean[16], stackObfuscated = new boolean[16];
+        Style style = new Style(baseRgb, baseOutline);
         // scrambled text (§k) is frozen: the same line always scrambles the same way
         Random random = new Random(line.hashCode());
-        int stack = 0;
-        int length = line.length();
-        for (int i = 0; i < length; i++) {
+        for (int i = 0; i < line.length(); i++) {
+            int end = codeEnd(line, i);
+            if (end >= 0) {
+                applyCode(line, i, end, style);
+                i = end;
+                continue;
+            }
             char c = line.charAt(i);
-            if (c == '§' && i + 1 < length) {
-                char next = line.charAt(i + 1);
-                if (next == '<') {
-                    int end = findColorEnd(line, i);
-                    if (end >= 0) {
-                        try {
-                            long value = Long.parseLong(line.substring(i + 2, end), 16);
-                            rgb = (int) (value & 0xFFFFFF);
-                        } catch (NumberFormatException e) {
-                            rgb = 0xFFFFFF;
-                        }
-                        i = end;
-                        continue;
-                    }
-                } else {
-                    int code = CODES.indexOf(next);
-                    if (code >= 0) {
-                        if (code < 16) rgb = chatColors[code];
-                        else if (next == 'l') bold = true;
-                        else if (next == 'p') outlined = true;
-                        else if (next == 'o') italic = true;
-                        else if (next == 'n') underline = true;
-                        else if (next == 'm') strike = true;
-                        else if (next == 'k') obfuscated = true;
-                        else if (next == 'r') { // BTA: back to the base colour, no styles
-                            rgb = baseRgb;
-                            bold = outlined = italic = underline = strike = obfuscated = false;
-                        } else if (next == '+' && stack < stackRgb.length - 1) {
-                            stackRgb[stack] = rgb;
-                            stackBold[stack] = bold;
-                            stackOutline[stack] = outlined;
-                            stackItalic[stack] = italic;
-                            stackUnderline[stack] = underline;
-                            stackStrike[stack] = strike;
-                            stackObfuscated[stack] = obfuscated;
-                            stack++;
-                        } else if (next == '-' && stack > 0) {
-                            stack--;
-                            rgb = stackRgb[stack];
-                            bold = stackBold[stack];
-                            outlined = stackOutline[stack];
-                            italic = stackItalic[stack];
-                            underline = stackUnderline[stack];
-                            strike = stackStrike[stack];
-                            obfuscated = stackObfuscated[stack];
-                        }
-                        i++;
-                        continue;
-                    }
-                }
-            }
-            double[] g = glyphs.get(c);
-            if (g == null) continue; // not in the exported font (BTA would use its unicode fallback)
-            double advance = g[0];
-            if (obfuscated && c != ' ' && g.length >= 10) {
+            FontChar ch = chars.get(c);
+            if (ch == null) continue; // not in the exported font (BTA would use its unicode fallback)
+            double advance = ch.advance();
+            if (style.obfuscated && c != ' ' && ch.shape() != null) {
                 // BTA: a random character the font can draw, any width, in the place of this one (its width rounded up)
-                advance = Math.ceil(g[0]);
-                g = glyphs.get(obfuscatedChar(random, c));
+                advance = Math.ceil(advance);
+                ch = chars.get(obfuscatedChar(random, c));
             }
-            if (g.length >= 10 && (int) g[9] < pages.size()) {
-                // BTA's shader quad is twice the glyph, 1 unit more to the left/top and 2 to the right/bottom
-                double quadW = 2 * (g[2] - g[1]), quadH = 2 * (g[4] - g[3]);
-                double[] slant = italic ? new double[] {g[3], quadH} : null;
-                Outline outline = outlined && g.length >= 18 && outlinePage != null
-                        ? new Outline(new double[] {x + g[10], x + g[11] + (bold ? 0.5 : 0)}, new double[] {g[12], g[13]},
-                                new double[] {g[14], g[15]}, new double[] {g[16], g[17]}, outlinePage)
-                        : null;
-                out.add(new Glyph(new double[] {x + g[1], x + g[2]}, new double[] {g[3], g[4]},
-                        new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, outline, slant));
-                if (bold) { // BTA's font shader smears bold glyphs one texel to the right
-                    out.add(new Glyph(new double[] {x + g[1] + 0.5, x + g[2] + 0.5}, new double[] {g[3], g[4]},
-                            new double[] {g[5], g[6]}, new double[] {g[7], g[8]}, pages.get((int) g[9]), rgb, null, slant));
-                }
-                if (white != null) {
-                    double[] across = {x + g[1] - 1, x + g[1] + quadW + 2};
-                    double[] full = {0, 16};
-                    // underline: a unit below the glyph; strikethrough: the unit above its middle (BTA's font shader)
-                    if (underline) out.add(new Glyph(across, new double[] {g[4], g[4] + 1}, full, full, white, rgb, null, slant));
-                    if (strike) out.add(new Glyph(across, new double[] {g[3] + quadH / 4 - 1, g[3] + quadH / 4}, full, full, white, rgb, null, slant));
-                }
-            }
-            x += advance + (bold ? 1 : 0);
+            if (ch.shape() != null && ch.shape().page() < pages.size()) addGlyphs(out, ch.shape(), x, style);
+            x += advance + (style.bold ? 1 : 0);
         }
         return out;
+    }
+
+    /** Applies the {@code §} code from {@code start} to {@code end} (see {@link #codeEnd}) to the style. */
+    private void applyCode(String line, int start, int end, Style style) {
+        char next = line.charAt(start + 1);
+        if (next == '<') {
+            try {
+                style.rgb = (int) (Long.parseLong(line.substring(start + 2, end), 16) & 0xFFFFFF);
+            } catch (NumberFormatException e) {
+                style.rgb = 0xFFFFFF;
+            }
+            return;
+        }
+        int code = CODES.indexOf(next);
+        if (code < 16) style.rgb = chatColors[code];
+        else style.apply(next);
+    }
+
+    /** The quads one character draws at pen {@code x}: the glyph (with its outline), bold smear, underline, strikethrough. */
+    private void addGlyphs(List<Glyph> out, FontChar.Shape g, double x, Style style) {
+        Key page = pages.get(g.page());
+        // BTA's shader quad is twice the glyph, 1 unit more to the left/top and 2 to the right/bottom
+        double quadW = 2 * (g.x1() - g.x0()), quadH = 2 * (g.y1() - g.y0());
+        double[] slant = style.italic ? new double[] {g.y0(), quadH} : null;
+        Outline outline = style.outlined && g.outline() != null && outlinePage != null
+                ? new Outline(new double[] {x + g.outline().x0(), x + g.outline().x1() + (style.bold ? 0.5 : 0)},
+                        new double[] {g.outline().y0(), g.outline().y1()},
+                        new double[] {g.outline().u0(), g.outline().u1()}, new double[] {g.outline().v0(), g.outline().v1()}, outlinePage)
+                : null;
+        double[] ys = {g.y0(), g.y1()}, us = {g.u0(), g.u1()}, vs = {g.v0(), g.v1()};
+        out.add(new Glyph(new double[] {x + g.x0(), x + g.x1()}, ys, us, vs, page, style.rgb, outline, slant));
+        if (style.bold) { // BTA's font shader smears bold glyphs one texel to the right
+            out.add(new Glyph(new double[] {x + g.x0() + 0.5, x + g.x1() + 0.5}, ys, us, vs, page, style.rgb, null, slant));
+        }
+        if (white != null) {
+            double[] across = {x + g.x0() - 1, x + g.x0() + quadW + 2};
+            double[] full = {0, 16};
+            // underline: a unit below the glyph; strikethrough: the unit above its middle (BTA's font shader)
+            if (style.underline) out.add(new Glyph(across, new double[] {g.y1(), g.y1() + 1}, full, full, white, style.rgb, null, slant));
+            if (style.strike) out.add(new Glyph(across, new double[] {g.y0() + quadH / 4 - 1, g.y0() + quadH / 4}, full, full, white, style.rgb, null, slant));
+        }
     }
 
     /** A random character with a glyph (BTA picks from the first 32767 codes); {@code fallback} if the font has none. */
     private char obfuscatedChar(Random random, char fallback) {
         return drawable.length == 0 ? fallback : drawable[random.nextInt(drawable.length)];
-    }
-
-    public @Nullable double[] glyph(char c) {
-        return glyphs.get(c);
     }
 
 }

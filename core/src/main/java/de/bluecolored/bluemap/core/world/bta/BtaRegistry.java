@@ -42,12 +42,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The block and dimension tables of one BTA installation, read from the {@code bta-registry.json} that the
- * BlueMap for BTA registry-export module writes (format version 1, see that module's FORMAT.md).
+ * BlueMap for BTA registry-export module writes (format version 2, see that module's FORMAT.md).
  * BTA saves don't record which numeric id belongs to which block, so chunks can only be decoded with this table.
  */
 public class BtaRegistry {
 
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
     public static final int META_VALUES = 256;
 
     /** Where the server-side mod writes the file, relative to the server folder (the world folder's parent). */
@@ -201,8 +201,8 @@ public class BtaRegistry {
                     world.get("minY").getAsInt(),
                     world.get("maxY").getAsInt(),
                     world.get("oceanY").getAsInt(),
-                    world.get("hasCeiling").getAsBoolean(),
-                    world.get("hasFloor").getAsBoolean()
+                    world.get("ceiling").getAsBoolean(),
+                    world.get("floor").getAsBoolean()
             );
             dimensions.put(dimension.getKey(), dimension);
         }
@@ -263,9 +263,9 @@ public class BtaRegistry {
         private final String worldType;
         private final int minY, maxY;
         private final int oceanY;
-        private final boolean hasCeiling, hasFloor;
+        private final boolean ceiling, floor;
 
-        private DimensionInfo(int id, Key key, double worldScale, String worldType, int minY, int maxY, int oceanY, boolean hasCeiling, boolean hasFloor) {
+        private DimensionInfo(int id, Key key, double worldScale, String worldType, int minY, int maxY, int oceanY, boolean ceiling, boolean floor) {
             this.id = id;
             this.key = key;
             this.worldScale = worldScale;
@@ -273,8 +273,8 @@ public class BtaRegistry {
             this.minY = minY;
             this.maxY = maxY;
             this.oceanY = oceanY;
-            this.hasCeiling = hasCeiling;
-            this.hasFloor = hasFloor;
+            this.ceiling = ceiling;
+            this.floor = floor;
         }
     }
 

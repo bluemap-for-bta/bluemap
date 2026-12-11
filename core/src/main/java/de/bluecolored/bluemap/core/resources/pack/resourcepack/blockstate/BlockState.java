@@ -24,7 +24,6 @@
  */
 package de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate;
 
-import com.google.gson.annotations.SerializedName;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.Nullable;
@@ -42,7 +41,6 @@ public class BlockState {
      * BlueMap for BTA: a y rotation (degrees) by meta value, applied to every variant the block uses, e.g.
      * {@code {"22.5": "1|17|33", "45": "2|18|34"}}: a sign or statue's parts are then listed once, not once per facing.
      */
-    @SerializedName("btaYRotation") // the resource Gson otherwise expects bta_y_rotation
     private Map<String, String> btaYRotation = null;
     private transient float @Nullable [] yRotationByMeta;
 

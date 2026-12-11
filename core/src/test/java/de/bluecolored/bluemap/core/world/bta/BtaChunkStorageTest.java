@@ -37,7 +37,7 @@ public class BtaChunkStorageTest {
     private static void assertSame(short[] blocks, byte[] data, BtaChunk.Section section) {
         for (int i = 0; i < 4096; i++) {
             int expected = (blocks[i] & 0xFFFF) << 8 | (data == null ? 0 : data[i] & 0xFF);
-            assertEquals(expected, section.state(i), "index " + i);
+            assertEquals(expected, section.packedBlock(i), "index " + i);
         }
     }
 
@@ -70,7 +70,7 @@ public class BtaChunkStorageTest {
     public void airAndUniformLight() {
         BtaChunk.Section air = BtaChunk.Section.of(new short[4096], null, null, null);
         assertFalse(air.hasBlocks());
-        assertEquals(0, air.state(5));
+        assertEquals(0, air.packedBlock(5));
         byte[] sky = new byte[2048];
         java.util.Arrays.fill(sky, (byte) 0xFF);
         assertEquals(15, uniform(sky));

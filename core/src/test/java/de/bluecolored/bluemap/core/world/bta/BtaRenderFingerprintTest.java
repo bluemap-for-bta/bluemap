@@ -69,24 +69,24 @@ public class BtaRenderFingerprintTest {
     @Test
     public void ignoresWorldTimeScheduledTicksAndEntities() {
         assertEquals(
-                BtaRenderFingerprint.of(level(1000, (short) 2, "Pig", ORDER)),
-                BtaRenderFingerprint.of(level(2000, (short) 2, "Cow", ORDER))
+                BtaRenderFingerprint.compute(level(1000, (short) 2, "Pig", ORDER)),
+                BtaRenderFingerprint.compute(level(2000, (short) 2, "Cow", ORDER))
         );
     }
 
     @Test
     public void changesWhenBlocksChange() {
         assertNotEquals(
-                BtaRenderFingerprint.of(level(1000, (short) 2, "Pig", ORDER)),
-                BtaRenderFingerprint.of(level(1000, (short) 9, "Pig", ORDER))
+                BtaRenderFingerprint.compute(level(1000, (short) 2, "Pig", ORDER)),
+                BtaRenderFingerprint.compute(level(1000, (short) 9, "Pig", ORDER))
         );
     }
 
     @Test
     public void ignoresTagOrder() {
         assertEquals(
-                BtaRenderFingerprint.of(level(1000, (short) 2, "Pig", ORDER)),
-                BtaRenderFingerprint.of(level(1000, (short) 2, "Pig", reversed(ORDER)))
+                BtaRenderFingerprint.compute(level(1000, (short) 2, "Pig", ORDER)),
+                BtaRenderFingerprint.compute(level(1000, (short) 2, "Pig", reversed(ORDER)))
         );
     }
 

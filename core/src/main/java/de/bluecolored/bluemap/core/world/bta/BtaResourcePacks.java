@@ -37,7 +37,7 @@ import java.util.stream.Stream;
  * Finds the client-exported resource packs in a data folder and picks the one to load. The client
  * mod names its packs {@code bluemap-bta-resources-<hash>.zip} (the hash identifies the mods, textures and settings
  * it was made with), so a folder can hold several: an older one, or one from a client with other mods. The best fit
- * for the server's blocks and mods wins (see {@link BtaExtractedPackCheck.Result#BEST_FIRST}), then the newest.
+ * for the server's blocks and mods wins (see {@link BtaPackCheck.Result#BEST_FIRST}), then the newest.
  */
 public final class BtaResourcePacks {
 
@@ -47,7 +47,7 @@ public final class BtaResourcePacks {
      * The format number the server's pack reading needs (the {@code format} in the pack's info file). Must match
      * bluemap-bta's {@code PackExporter.FORMAT}; packs with another number are not used.
      */
-    public static final int PACK_FORMAT = 45;
+    public static final int PACK_FORMAT = 46;
 
     private BtaResourcePacks() {}
 
@@ -75,8 +75,11 @@ public final class BtaResourcePacks {
         return packs;
     }
 
-    /** The chosen pack and how it fits; {@code unused}: the other packs found. */
-    public record Selection(Path pack, BtaExtractedPackCheck.Result result, List<Path> unused) {}
+    /**
+     * The chosen pack and how it fits; {@code unused}: the other packs found; {@code warned}: those of them that can't
+     * be used at all, which {@link #select} already reported as warnings.
+     */
+    public record Selection(Path pack, BtaPackCheck.Result result, List<Path> unused, List<Path> warned) {}
 
     /**
      * Picks the pack to load: the best fit for the registries, then the newest. Null if there is none. Packs that
@@ -85,10 +88,10 @@ public final class BtaResourcePacks {
      */
     public static @Nullable Selection select(Path folder, Collection<BtaRegistry> registries) {
         List<Path> packs = find(folder); // newest first, so the stable sort keeps the newest of equal fits first
-        Map<Path, BtaExtractedPackCheck.Result> results = new LinkedHashMap<>();
+        Map<Path, BtaPackCheck.Result> results = new LinkedHashMap<>();
         List<Path> usable = new ArrayList<>(), unusable = new ArrayList<>();
         for (Path pack : packs) {
-            BtaExtractedPackCheck.Result result = BtaExtractedPackCheck.evaluate(pack, registries);
+            BtaPackCheck.Result result = BtaPackCheck.evaluate(pack, registries);
             results.put(pack, result);
             if (result.readable()) {
                 usable.add(pack);
@@ -98,11 +101,11 @@ public final class BtaResourcePacks {
             }
         }
         if (usable.isEmpty()) return null;
-        usable.sort(Comparator.comparing(results::get, BtaExtractedPackCheck.Result.BEST_FIRST));
+        usable.sort(Comparator.comparing(results::get, BtaPackCheck.Result.BEST_FIRST));
         Path best = usable.remove(0);
         List<Path> unused = new ArrayList<>(usable);
         unused.addAll(unusable);
-        return new Selection(best, results.get(best), unused);
+        return new Selection(best, results.get(best), unused, unusable);
     }
 
     private static FileTime modified(Path file) {

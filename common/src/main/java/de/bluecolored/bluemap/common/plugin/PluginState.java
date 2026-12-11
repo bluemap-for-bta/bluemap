@@ -70,7 +70,7 @@ public class PluginState {
         private boolean updateEnabled = true;
         private long lastFullUpdate = 0;
         // BlueMap for BTA: the season and the resource pack (its id, "none": placeholders) the map was rendered with
-        private @Nullable String btaColorSeason = null;
+        private @Nullable String btaColorContext = null;
         private @Nullable String btaPackId = null;
 
         public @Nullable String getBtaPackId() {
@@ -81,12 +81,12 @@ public class PluginState {
             this.btaPackId = btaPackId;
         }
 
-        public @Nullable String getBtaColorSeason() {
-            return btaColorSeason;
+        public @Nullable String getBtaColorContext() {
+            return btaColorContext;
         }
 
-        public void setBtaColorSeason(@Nullable String btaColorSeason) {
-            this.btaColorSeason = btaColorSeason;
+        public void setBtaColorContext(@Nullable String btaColorContext) {
+            this.btaColorContext = btaColorContext;
         }
 
         public boolean isUpdateEnabled() {

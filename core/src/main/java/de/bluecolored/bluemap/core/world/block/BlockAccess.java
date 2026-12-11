@@ -48,8 +48,8 @@ public interface BlockAccess {
     Biome getBiome();
     @Nullable BlockEntity getBlockEntity();
 
-    /** BlueMap for BTA: the saved data of this block's tile entity, or null. */
-    default @Nullable BtaCompound getBtaTileEntity() { return null; }
+    /** BlueMap for BTA: the saved data of this block's block entity, or null. */
+    default @Nullable BtaCompound getBtaBlockEntity() { return null; }
 
     boolean hasOceanFloorY();
     int getOceanFloorY();

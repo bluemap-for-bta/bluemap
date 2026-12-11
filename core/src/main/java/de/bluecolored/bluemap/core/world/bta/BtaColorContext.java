@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What decides a world's colour maps, as BTA's {@code Colorizer} does.
+ * What decides a world's colour maps, as BTA's {@code Colorizer} does: season, world type, dimension and whether it's a retro world.
  *
  * @param season    the current season as a colour map file name (BTA's season id with '.' as '_', e.g.
  *                  {@code overworld_summer}), or null if the world has none
@@ -38,11 +38,11 @@ import java.util.List;
  * @param dimension the dimension's name ({@code overworld}, {@code nether}, {@code drift})
  * @param retro     retro world types: water isn't coloured by climate
  */
-public record BtaColorSeason(@Nullable String season, @Nullable String worldType, String dimension, boolean retro) {
+public record BtaColorContext(@Nullable String season, @Nullable String worldType, String dimension, boolean retro) {
 
     /** Without the live world (e.g. the CLI): the dimension's colour map, no season. */
-    public static BtaColorSeason of(Key dimension) {
-        return new BtaColorSeason(null, null, dimension.getValue(), false);
+    public static BtaColorContext of(Key dimension) {
+        return new BtaColorContext(null, null, dimension.getValue(), false);
     }
 
     /**
@@ -58,8 +58,8 @@ public record BtaColorSeason(@Nullable String season, @Nullable String worldType
         return files;
     }
 
-    /** A short form for the plugin state (which season a map was rendered with). */
-    public String id() {
+    /** The fingerprint stored in the plugin state (which colour context a map was rendered with). */
+    public String fingerprint() {
         return (season == null ? "-" : season) + "/" + (worldType == null ? "-" : worldType) + "/" + dimension + (retro ? "/retro" : "");
     }
 

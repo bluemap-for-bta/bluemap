@@ -53,11 +53,11 @@ chunk fingerprints (`BtaRenderFingerprintRegion`): after a change every chunk co
 online players are updated right away, and the rest is redrawn in the new colours when its region is next updated
 (the regular full update, by default daily, or a change there). Far from players the map can show the previous
 season for a while. BTA fades between two seasons' colour maps around each change; the map switches once instead. A
-season change while the server was off is caught at the next start. `Plugin.checkColorSeasons`.
+season change while the server was off is caught at the next start. `Plugin.checkColorContexts`.
 
 ## Corner shading
 
-Neighbours shade face corners by their occlusion strength (0-1, `occlusionStrength` block property, see
+Neighbors shade face corners by their occlusion strength (0-1, `occlusionStrength` block property, see
 [bta-resource-pack.md](bta-resource-pack.md)) instead of all-or-nothing `occluding`; BTA's leaves shade at 0.8.
 Without the property nothing changes.
 
@@ -110,7 +110,7 @@ format, so the jars would only override it with files BlueMap may misread.
 ## Resource pack check
 
 On load, the client-exported pack (the best fit of the `bluemap-bta-resources-<hash>.zip` files, see
-[bta-resource-pack.md](bta-resource-pack.md)) is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
+[bta-resource-pack.md](bta-resource-pack.md)) is compared with the BTA maps' registries (`BtaPackCheck`): server blocks the
 pack doesn't cover (drawn as flat colours) and mods installed on both sides with different versions are logged as
 warnings (`java` and `fabricloader` ignored, client-only mods not compared). A pack whose `format` isn't
 `BtaResourcePacks.PACK_FORMAT` was made by another version of the client mod: it is not used (a warning asks for a new
@@ -135,7 +135,7 @@ colours, and the admin is told in three places (`BlueMapService.isBtaPackMissing
 ## Automatic redraw when the pack changes
 
 Each BTA map stores in `pluginState.json` the pack it was rendered with (`btaResourcePack`: the pack's file name, or
-`none` for placeholders), like `btaColorSeason` for the season. At load and reload (`Plugin.checkColorSeasons`), a
+`none` for placeholders), like `btaColorContext` for the season. At load and reload (`Plugin.checkColorContexts`), a
 map whose stored value differs from the loaded pack is re-rendered completely through the normal queue (live updates
 near players still go first) and one INFO line per map is logged. Installing the pack, replacing it with a newer
 export, or removing it all trigger it. A stored value of null (maps from before this existed, and new maps) is just

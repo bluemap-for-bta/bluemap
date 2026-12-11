@@ -40,7 +40,7 @@ import java.util.zip.ZipFile;
  * mods. Blocks the pack doesn't cover fall back to flat placeholder colours; a mod present on both sides with a
  * different version may draw its blocks differently than the pack shows.
  */
-public final class BtaExtractedPackCheck {
+public final class BtaPackCheck {
 
     /** Written by the client mod's exporter at the root of the pack. */
     public static final String INFO_FILE = "bluemap-bta-extract.json";
@@ -50,7 +50,7 @@ public final class BtaExtractedPackCheck {
     /** The most the pack's info file may take when read; real ones are a few hundred KB (the lists of blocks). */
     static final long MAX_INFO_BYTES = 8L << 20;
 
-    private BtaExtractedPackCheck() {}
+    private BtaPackCheck() {}
 
     /**
      * How well a pack fits: human-readable warnings, and the counts packs are compared by (fewer is better;

@@ -24,11 +24,13 @@
 package de.bluecolored.bluemap.core.resources;
 
 import com.google.gson.JsonParser;
+import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Quad;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -71,7 +73,7 @@ class BtaBlockEntityRulesTest {
 
     @Test
     void attachmentPicksModelByValueAndTransformByProperties() {
-        BtaBlockEntityRules.Attachment attachment = BtaBlockEntityRules.Attachment.parse(JsonParser.parseString("""
+        ModelAttachment attachment = ModelAttachment.parse(JsonParser.parseString("""
                 {"path": "HeldItem.id", "variantPath": "HeldItem.Damage",
                  "models": {"16547": "bluemap-bta:extracted/items/1", "351/8": "bluemap-bta:extracted/items/2", "351": "bluemap-bta:extracted/items/3"},
                  "transforms": [
@@ -92,7 +94,7 @@ class BtaBlockEntityRulesTest {
 
     @Test
     void pixelsUnpackPaletteAndRuns() {
-        var pixels = new BtaBlockEntityRules.PixelsAttachment(JsonParser.parseString("""
+        var pixels = new PixelsAttachment(JsonParser.parseString("""
                 {"type": "pixels", "path": "Colors", "width": 4, "height": 2, "bits": 2,
                  "paletteList": "Items", "paletteSlotKey": "Slot", "paletteIdKey": "id", "paletteDamageKey": "Damage",
                  "paletteItem": 16479, "colors": ["#000000", "#ff0000", "#00ff00", "#0000ff", "#0", "#0", "#0", "#0", "#0", "#0", "#0", "#0", "#0", "#0", "#0", "#0"],
@@ -116,18 +118,18 @@ class BtaBlockEntityRulesTest {
                      "paletteItem": 16479, "colors": [], "texture": "bluemap-bta:block/te/white", "switchPath": "Flip",
                      "switchDefault": "0", "surfaces": {}}
                     """.formatted(bits)).getAsJsonObject();
-            assertThrows(IllegalArgumentException.class, () -> new BtaBlockEntityRules.PixelsAttachment(json), "bits " + bits);
+            assertThrows(IllegalArgumentException.class, () -> new PixelsAttachment(json), "bits " + bits);
         }
     }
 
-    private static int countQuads(BtaBlockEntityRules.PixelsAttachment pixels, BtaCompound saved) {
+    private static int countQuads(PixelsAttachment pixels, BtaCompound saved) {
         // build the quads without a resource pack: same path as variant(), stopping before the model
         Object raw = saved.get("Colors");
         int[] palette = {-1, 0xff0000, -1, -1};
         byte[] packed = (byte[]) raw;
         int[] px = new int[8];
         for (int i = 0; i < 8; i++) px[i] = (packed[i / 4] >> ((i % 4) * 2)) & 3;
-        com.google.gson.JsonArray quads = new com.google.gson.JsonArray();
+        List<Quad> quads = new ArrayList<>();
         pixels.addFaceForTest(quads, px, palette);
         return quads.size();
     }

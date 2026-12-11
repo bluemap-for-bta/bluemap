@@ -68,8 +68,8 @@ public class BtaWorld implements World {
     @ToString.Exclude
     private final ChunkGrid<Chunk> chunkGrid;
 
-    /** Which colour maps the BTA colours use (set by the server from the live world); see {@link BtaColorSeason}. */
-    private volatile BtaColorSeason colorSeason;
+    /** Which colour maps the BTA colours use (set by the server from the live world); see {@link BtaColorContext}. */
+    private volatile BtaColorContext colorContext;
 
     // render fingerprints of chunks, see BtaRenderFingerprintRegion
     @Getter(AccessLevel.NONE)
@@ -87,7 +87,7 @@ public class BtaWorld implements World {
         this.dimensionFolder = worldFolder.resolve("dimensions").resolve(Integer.toString(dimensionInfo.getId()));
         this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType, false), dimensionFolder.resolve("region"));
         this.fingerprintLoader = new BtaChunkLoader(registry, dimensionType, true);
-        this.colorSeason = BtaColorSeason.of(dimension);
+        this.colorContext = BtaColorContext.of(dimension);
         this.fingerprintStore = new BtaFingerprintStore(id);
     }
 
@@ -105,8 +105,8 @@ public class BtaWorld implements World {
         return block instanceof Block b && b.getWorld() instanceof BtaWorld world ? world : null;
     }
 
-    public void setColorSeason(BtaColorSeason colorSeason) {
-        this.colorSeason = colorSeason;
+    public void setColorContext(BtaColorContext colorContext) {
+        this.colorContext = colorContext;
     }
 
     @Override
@@ -133,7 +133,7 @@ public class BtaWorld implements World {
     public Region<Chunk> getRegion(int x, int z) {
         Region<Chunk> fingerprintSource = RegionType.loadRegion(fingerprintLoader, dimensionFolder.resolve("region"), x, z);
         return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), fingerprintSource, fingerprintStore, x, z,
-                () -> colorSeason.id().hashCode());
+                () -> colorContext.fingerprint().hashCode());
     }
 
     @Override

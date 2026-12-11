@@ -283,7 +283,7 @@ public class Plugin implements ServerEventListener {
                 // and maps that were rendered with another resource pack are re-rendered
                 btaChecks = new BtaMapChecks(serverInterface, blueMap, pluginState, renderManager);
                 RenderFocus.setPlayerRegionsProvider(btaChecks::playerRegionsOf);
-                btaChecks.checkColorSeasons();
+                btaChecks.checkColorContexts();
                 btaChecks.checkPackChange();
 
                 //update webapp and settings
@@ -348,14 +348,14 @@ public class Plugin implements ServerEventListener {
                 timer.schedule(fileWatcherRestartTask, TimeUnit.HOURS.toMillis(1), TimeUnit.HOURS.toMillis(1));
 
                 // BlueMap for BTA: re-render maps when their world's season changes
-                TimerTask colorSeasonTask = new TimerTask() {
+                TimerTask colorContextTask = new TimerTask() {
                     @Override
                     public void run() {
                         BtaMapChecks checks = btaChecks;
-                        if (checks != null) checks.checkColorSeasons();
+                        if (checks != null) checks.checkColorContexts();
                     }
                 };
-                timer.schedule(colorSeasonTask, BtaMapChecks.COLOR_SEASON_CHECK_INTERVAL_MILLIS, BtaMapChecks.COLOR_SEASON_CHECK_INTERVAL_MILLIS);
+                timer.schedule(colorContextTask, BtaMapChecks.COLOR_CONTEXT_CHECK_INTERVAL_MILLIS, BtaMapChecks.COLOR_CONTEXT_CHECK_INTERVAL_MILLIS);
 
                 // BlueMap for BTA: opt-in summary of how quickly changes reach the map (core.conf live-update-stats)
                 LiveUpdateStats.setEnabled(coreConfig.isLiveUpdateStats());
