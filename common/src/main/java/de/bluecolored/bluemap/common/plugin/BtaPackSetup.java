@@ -34,7 +34,7 @@ public final class BtaPackSetup {
     /** The pack's file name with the hash left open. */
     public static final String PACK_FILE = BtaResourcePacks.PREFIX + "<hash>" + BtaResourcePacks.SUFFIX;
     /** The folder, in the server's folder, that the pack goes into. */
-    public static final String FOLDER = "bluemap-bta/";
+    public static final String FOLDER = "bluemap-bta/" + BtaResourcePacks.FOLDER + "/";
     public static final String RELOAD_COMMAND = "/bluemap reload";
 
     private BtaPackSetup() {}

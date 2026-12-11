@@ -34,7 +34,8 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * Finds the client-exported resource packs in a data folder and picks the one to load. The client
+ * Finds the client-exported resource packs in the {@code packs} folder of BlueMap's data folder (on a BTA server
+ * {@code bluemap-bta/packs/}, the same path the client mod writes to) and picks the one to load. The client
  * mod names its packs {@code bluemap-bta-resources-<hash>.zip} (the hash identifies the mods, textures and settings
  * it was made with), so a folder can hold several: an older one, or one from a client with other mods. The best fit
  * for the server's blocks and mods wins (see {@link BtaPackCheck.Result#BEST_FIRST}), then the newest.
@@ -43,6 +44,8 @@ public final class BtaResourcePacks {
 
     public static final String PREFIX = "bluemap-bta-resources-";
     public static final String SUFFIX = ".zip";
+    /** The folder, inside BlueMap's data folder, that holds the client-exported packs. */
+    public static final String FOLDER = "packs";
     /**
      * The format number the server's pack reading needs (the {@code format} in the pack's info file). Must match
      * bluemap-bta's {@code PackExporter.PACK_FORMAT_VERSION}; packs with another number are not used.
@@ -50,6 +53,11 @@ public final class BtaResourcePacks {
     public static final int PACK_FORMAT = 46;
 
     private BtaResourcePacks() {}
+
+    /** The folder holding the client-exported packs, for BlueMap's data folder. */
+    public static Path folder(Path dataFolder) {
+        return dataFolder.resolve(FOLDER);
+    }
 
     /** The pack file name for an export fingerprint. */
     public static String fileName(String hash) {

@@ -59,6 +59,8 @@ public class PluginConfig {
 
     private boolean pauseChecksWhileEmpty = true;
 
+    private boolean savePlayerChangesFirst = true;
+
     /**
      * Milliseconds between player updates (at least 100).
      */

@@ -6,8 +6,9 @@ Packs using these additions only work with this fork.
 
 ## Pack order
 
-The server (and later the singleplayer host) looks for client-exported packs in BlueMap's data folder (`bluemap-bta/`
-on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the pack's content (all files but
+The server (and later the singleplayer host) looks for client-exported packs in the `packs` folder of BlueMap's data
+folder (`bluemap-bta/packs/` on a BTA server, the same path the client mod writes to in the game folder):
+`bluemap-bta-resources-<hash>.zip`, the hash identifying the pack's content (all files but
 `bluemap-bta-extract.json`), so the same blocks
 exported again keep the name. For that the export is made
 repeatable: lists are written in a fixed order (blocks and jar plants by id), random rolls during a recording start
@@ -18,7 +19,7 @@ one that fits the BTA maps best (fewest server blocks missing from it, then fewe
 versions; see `BtaPackCheck`), the newest of equal fits, logs which one it uses and lists the others as
 unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first:
 
-1. Packs in the `packs` folder of the config (admin overrides)
+1. Packs in the `packs` folder of the config (`config/bluemap-bta/packs/`, admin overrides)
 2. The chosen client-exported pack
 3. `defaultBlockstates.zip`, `btaPlaceholders.zip` (flat map colours; the fallback for anything the export misses)
 4. `resourceExtensions.zip` (BlueMap's own)

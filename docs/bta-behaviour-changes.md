@@ -122,7 +122,7 @@ When there are BTA maps and no client-exported pack was selected, the maps are d
 colours, and the admin is told in three places (`BlueMapService.isBtaPackMissing`):
 
 - **Console:** a WARNING at load and reload with the three setup steps (install the exporter mod in a BTA client, copy
-  `bluemap-bta/bluemap-bta-resources-<hash>.zip` to the server's `bluemap-bta/` folder, run `/bluemap reload`). A light
+  `bluemap-bta/packs/bluemap-bta-resources-<hash>.zip` to the server's `bluemap-bta/packs/` folder, run `/bluemap reload`). A light
   reload keeps the loaded resources and doesn't repeat it.
 - **`/bluemap` status:** a line "the map uses placeholder colours" with a short pointer to the steps.
 - **Web app:** the root `settings.json` has `"btaPackInstalled": true|false` (false only in this case; it is true when a

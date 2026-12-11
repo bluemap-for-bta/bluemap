@@ -440,7 +440,16 @@ public class BlueMapService implements Closeable {
      */
     private synchronized BtaResourcePacks.@Nullable Selection selectBtaResourcePack() {
         if (!btaSelectionResolved) {
-            btaSelection = BtaResourcePacks.select(config.getCoreConfig().getData(), loadBtaRegistries().values());
+            Path folder = BtaResourcePacks.folder(config.getCoreConfig().getData());
+            // created up front, so the admin finds the folder the setup steps name
+            if (hasBtaMaps()) {
+                try {
+                    FileHelper.createDirectories(folder);
+                } catch (IOException ex) {
+                    Logger.global.logWarning("Failed to create " + folder + ": " + ex);
+                }
+            }
+            btaSelection = BtaResourcePacks.select(folder, loadBtaRegistries().values());
             btaSelectionResolved = true;
         }
         return btaSelection;
