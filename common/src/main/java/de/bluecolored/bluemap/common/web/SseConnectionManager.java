@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 
 /**
@@ -39,26 +40,36 @@ import java.util.function.Consumer;
  */
 public class SseConnectionManager implements Closeable {
 
-    /** Default for how many live streams may be open at once; each one occupies a web server thread. */
+    /**
+     * BlueMap for BTA: how many live streams may be open at once, across all maps; each one occupies a web server
+     * thread.
+     */
     public static final int DEFAULT_MAX_CONNECTIONS = 128;
+    private static final Semaphore SHARED_SLOTS = new Semaphore(DEFAULT_MAX_CONNECTIONS);
 
     private final Set<SseConnection> connections = ConcurrentHashMap.newKeySet();
-    private final int maxConnections;
+    /** One per open connection; shared by every manager (every map) unless a manager was given its own limit. */
+    private final Semaphore slots;
     private volatile boolean closed;
 
     public SseConnectionManager() {
-        this(DEFAULT_MAX_CONNECTIONS);
+        this(SHARED_SLOTS);
     }
 
+    /** A manager with its own limit, not counted against the shared one. */
     public SseConnectionManager(int maxConnections) {
-        this.maxConnections = maxConnections;
+        this(new Semaphore(maxConnections));
+    }
+
+    SseConnectionManager(Semaphore slots) {
+        this.slots = slots;
     }
 
     /**
      * True if no further connection is accepted.
      */
     public boolean isFull() {
-        return connections.size() >= maxConnections;
+        return slots.availablePermits() <= 0;
     }
 
     // allow objects to listen for when the connection count transitions between 0 and non-0
@@ -85,19 +96,23 @@ public class SseConnectionManager implements Closeable {
     }
 
     /**
-     * Registers the connection. Returns false (without registering) if the connection limit is reached.
+     * Registers the connection. Returns false (without registering) if the connection limit is reached or this
+     * manager is closed.
      */
     public boolean add(SseConnection connection) {
         boolean fire;
         synchronized (this) {
-            if (connections.size() >= maxConnections) return false;
+            if (closed || !slots.tryAcquire()) return false;
             fire = connections.isEmpty();
             if (connections.add(connection)) {
                 if (!connection.setOnClose(() -> remove(connection))){
                     // failed to register an onClose callback (connection is already closed?)
                     connections.remove(connection);
+                    slots.release();
                     fire = false;
                 }
+            } else {
+                slots.release(); // already registered
             }
         }
         if (fire) notifyHasConnections(true);
@@ -105,10 +120,12 @@ public class SseConnectionManager implements Closeable {
     }
 
     public void remove(SseConnection connection) {
-        boolean fire;
+        boolean removed, fire;
         synchronized (this) {
-            fire = connections.remove(connection) && connections.isEmpty();
+            removed = connections.remove(connection);
+            fire = removed && connections.isEmpty();
         }
+        if (removed) slots.release();
         if (fire) notifyHasConnections(false);
     }
 

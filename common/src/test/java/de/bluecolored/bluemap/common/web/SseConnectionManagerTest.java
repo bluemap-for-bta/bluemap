@@ -25,10 +25,12 @@ package de.bluecolored.bluemap.common.web;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.Semaphore;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlueMap for BTA: live streams are capped. */
+/** BlueMap for BTA: live streams are capped, across all maps. */
 public class SseConnectionManagerTest {
 
     @Test
@@ -48,6 +50,32 @@ public class SseConnectionManagerTest {
         assertFalse(manager.isFull());
         assertTrue(manager.add(c));
         manager.close();
+    }
+
+    @Test
+    public void mapsShareOneLimit() {
+        Semaphore slots = new Semaphore(2);
+        SseConnectionManager mapA = new SseConnectionManager(slots);
+        SseConnectionManager mapB = new SseConnectionManager(slots);
+        SseConnection a = new SseConnection();
+
+        assertTrue(mapA.add(a));
+        assertTrue(mapB.add(new SseConnection()));
+        assertTrue(mapA.isFull());
+        assertFalse(mapB.add(new SseConnection()));
+
+        a.close();
+        assertTrue(mapB.add(new SseConnection()));
+        mapA.close();
+        mapB.close();
+        assertTrue(slots.availablePermits() == 2);
+    }
+
+    @Test
+    public void closedManagerTakesNoConnections() {
+        SseConnectionManager manager = new SseConnectionManager(2);
+        manager.close();
+        assertFalse(manager.add(new SseConnection()));
     }
 
 }

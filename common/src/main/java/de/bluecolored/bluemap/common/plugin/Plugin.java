@@ -494,15 +494,14 @@ public class Plugin implements ServerEventListener {
                     }
                 }
 
+                // a frozen map keeps its old pack id until it's unfrozen: then it's re-rendered (see takeBtaPackChange)
+                if (!state.isUpdateEnabled()) continue;
+
                 if (packId != null) {
                     String rendered = state.getBtaResourcePack();
-                    BtaPackChange.Action action = BtaPackChange.decide(rendered, packId);
-                    if (action != BtaPackChange.Action.NONE) state.setBtaResourcePack(packId);
-                    if (action == BtaPackChange.Action.RERENDER) packChange = "The resource pack of map '" +
+                    if (takeBtaPackChange(map)) packChange = "The resource pack of map '" +
                             map.getId() + "' changed (" + rendered + " -> " + packId + ")";
                 }
-
-                if (!state.isUpdateEnabled()) continue; // frozen
 
                 if (packChange != null) {
                     Logger.global.logInfo((seasonChange != null ? seasonChange + "; " : "") + packChange + ", re-rendering it ...");
@@ -526,6 +525,22 @@ public class Plugin implements ServerEventListener {
         } catch (RuntimeException ex) {
             Logger.global.logError("Exception trying to check the seasons of the maps", ex);
         }
+    }
+
+    /**
+     * BlueMap for BTA: records the loaded resource pack as the one the map is rendered with, and returns true if the
+     * map was rendered with another one (all of it must then be re-rendered). Used at load and when a map is
+     * unfrozen (a frozen map isn't re-rendered, so it keeps the old pack id until then).
+     */
+    public synchronized boolean takeBtaPackChange(BmMap map) {
+        BlueMapService blueMap = this.blueMap;
+        if (blueMap == null || !(map.getWorld() instanceof BtaWorld)) return false;
+        String packId = blueMap.getBtaPackId();
+        if (packId == null) return false;
+        PluginState.MapState state = pluginState.getMapState(map);
+        BtaPackChange.Action action = BtaPackChange.decide(state.getBtaResourcePack(), packId);
+        if (action != BtaPackChange.Action.NONE) state.setBtaResourcePack(packId);
+        return action == BtaPackChange.Action.RERENDER;
     }
 
     public void unload(boolean keepWebserver) {

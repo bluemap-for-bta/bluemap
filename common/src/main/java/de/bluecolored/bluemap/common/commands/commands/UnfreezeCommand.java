@@ -29,6 +29,7 @@ import de.bluecolored.bluecommands.annotations.Command;
 import de.bluecolored.bluemap.common.commands.Permission;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
+import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
 import de.bluecolored.bluemap.common.serverinterface.CommandSource;
 import de.bluecolored.bluemap.core.map.BmMap;
 import lombok.RequiredArgsConstructor;
@@ -51,8 +52,10 @@ public class UnfreezeCommand {
                 formatMap(map).color(HIGHLIGHT_COLOR),
                 text("frozen").color(FROZEN_COLOR)
         ).color(BASE_COLOR));
-        plugin.getRenderManager().scheduleRenderTask(MapUpdatePreparationTask
-                .updateMap(map, plugin.getRenderManager()));
+        // BlueMap for BTA: a map rendered with another resource pack is re-rendered completely
+        plugin.getRenderManager().scheduleRenderTask(plugin.takeBtaPackChange(map) ?
+                MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, plugin.getRenderManager()) :
+                MapUpdatePreparationTask.updateMap(map, plugin.getRenderManager()));
         plugin.save();
     }
 

@@ -65,11 +65,13 @@ export class PlayerMarker extends Marker {
         // The head is downloaded when the player joins, so it may not exist yet when the marker appears:
         // show steve meanwhile and try again a few times.
         let headRetries = 0;
+        this.headRetryTimeout = null;
         this.playerHeadElement.addEventListener('error', () => {
             if (this.playerHeadElement.src.endsWith("assets/steve.png")) return;
             this.playerHeadElement.src = "assets/steve.png";
             if (headRetries++ < 3) {
-                window.setTimeout(() => {
+                this.headRetryTimeout = window.setTimeout(() => {
+                    this.headRetryTimeout = null;
                     this.playerHeadElement.src = this.data.playerHead + "?retry=" + headRetries;
                 }, 5000 * headRetries);
             }
@@ -178,6 +180,7 @@ export class PlayerMarker extends Marker {
 
     dispose() {
         super.dispose();
+        if (this.headRetryTimeout !== null) window.clearTimeout(this.headRetryTimeout);
 
         let element = this.elementObject.element;
         if (element.parentNode) element.parentNode.removeChild(element);

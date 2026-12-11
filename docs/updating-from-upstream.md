@@ -37,6 +37,11 @@ Upstream builds on Java 25, the fork on Java 17, so every update also needs a sh
    `docs/removed-features.md` (the restore tag), and in `bluemap-bta`'s `README.md` and
    `docs/differences-from-bluemap.md`.
 
+6. **Third-party notices**: `bluemap-bta`'s `THIRD_PARTY_NOTICES` lists every bundled component with its version.
+   Compare it with what the update changed: BlueMap and BlueMapAPI versions, `gradle/libs.versions.toml`, and the
+   web app's `common/webapp/package-lock.json` (three, vue, vue-i18n, hammerjs, hocon-parser). For a new component,
+   add its licence text under `licenses/` too.
+
 BlueNBT is updated when upstream BlueMap moves to a new BlueNBT version (`gradle/libs.versions.toml`): merge that tag
 into `bluenbt`'s `bta` branch the same way.
 

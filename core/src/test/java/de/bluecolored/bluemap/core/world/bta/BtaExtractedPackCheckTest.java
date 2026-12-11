@@ -97,4 +97,13 @@ public class BtaExtractedPackCheckTest {
         assertTrue(warnings.get(0).contains("older version"));
     }
 
+    @Test
+    public void malformedInfoMakesOnlyThatPackUnreadable(@TempDir Path dir) throws IOException {
+        BtaRegistry registry = registry(dir, SERVER_MODS, "minecraft:block/stone");
+        Path pack = pack(dir, "{\"mods\":[],\"exportedBlocks\":[{\"not\":\"a string\"}],\"skippedBlocks\":[]}");
+        BtaExtractedPackCheck.Result result = BtaExtractedPackCheck.evaluate(pack, List.of(registry));
+        assertFalse(result.readable());
+        assertTrue(result.warnings().get(0).contains("malformed"), result.warnings().toString());
+    }
+
 }

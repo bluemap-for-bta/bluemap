@@ -34,6 +34,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BtaBlockEntityRulesTest {
 
@@ -104,6 +105,19 @@ class BtaBlockEntityRulesTest {
                 "Items", List.of(BtaCompound.of(Map.of("Slot", (byte) 0, "id", (short) 16479, "Damage", (short) 1)))));
         // palette: index 1 = slot 0 (damage 1 -> red), index 2 = slot 1 (empty -> nothing): one run of two red pixels
         assertEquals(1, countQuads(pixels, saved));
+    }
+
+    @Test
+    void pixelsRejectBadBitsWhenLoading() {
+        for (int bits : new int[] {0, 3, 9, 31}) {
+            var json = JsonParser.parseString("""
+                    {"type": "pixels", "path": "Colors", "width": 4, "height": 2, "bits": %d,
+                     "paletteList": "Items", "paletteSlotKey": "Slot", "paletteIdKey": "id", "paletteDamageKey": "Damage",
+                     "paletteItem": 16479, "colors": [], "texture": "bluemap-bta:block/te/white", "switchPath": "Flip",
+                     "switchDefault": "0", "surfaces": {}}
+                    """.formatted(bits)).getAsJsonObject();
+            assertThrows(IllegalArgumentException.class, () -> new BtaBlockEntityRules.PixelsAttachment(json), "bits " + bits);
+        }
     }
 
     private static int countQuads(BtaBlockEntityRules.PixelsAttachment pixels, BtaCompound saved) {

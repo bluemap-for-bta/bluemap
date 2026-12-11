@@ -82,7 +82,14 @@ public final class BtaExtractedPackCheck {
         } catch (IOException | RuntimeException ex) {
             return new Result(List.of("Failed to read " + INFO_FILE + " from " + pack.getFileName() + ": " + ex), false, 0, 0);
         }
+        try {
+            return evaluate(pack, info, registries);
+        } catch (RuntimeException ex) { // e.g. an entry of the wrong type: this pack is unusable, not every pack
+            return new Result(List.of(pack.getFileName() + " has a malformed " + INFO_FILE + ": " + ex), false, 0, 0);
+        }
+    }
 
+    private static Result evaluate(Path pack, JsonObject info, Collection<BtaRegistry> registries) {
         List<String> warnings = new ArrayList<>();
         Map<String, String> packMods = mods(info);
 

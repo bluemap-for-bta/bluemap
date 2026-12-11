@@ -184,6 +184,12 @@ public class BtaBlockEntityRules {
             width = json.get("width").getAsInt();
             height = json.get("height").getAsInt();
             bits = json.get("bits").getAsInt();
+            // checked here, when the pack loads: a bad value would otherwise throw (or allocate a huge palette) while
+            // rendering
+            if (bits != 1 && bits != 2 && bits != 4 && bits != 8)
+                throw new IllegalArgumentException("pixels: bits must be 1, 2, 4 or 8, not " + bits);
+            if (width <= 0 || height <= 0 || width > 256 || height > 256)
+                throw new IllegalArgumentException("pixels: width and height must be 1-256, not " + width + "x" + height);
             paletteList = splitPath(json.get("paletteList").getAsString());
             slotKey = json.get("paletteSlotKey").getAsString();
             idKey = json.get("paletteIdKey").getAsString();
