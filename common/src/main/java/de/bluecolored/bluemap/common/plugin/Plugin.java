@@ -40,6 +40,7 @@ import de.bluecolored.bluemap.common.rendermanager.RenderTask;
 import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
 import de.bluecolored.bluemap.common.rendermanager.serialization.BmMapAdapter;
 import de.bluecolored.bluemap.common.rendermanager.serialization.RenderTaskAdapter;
+import de.bluecolored.bluemap.common.rendermanager.LiveUpdateStats;
 import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.serialization.Vector2iAdapter;
 import de.bluecolored.bluemap.common.serverinterface.Server;
@@ -113,6 +114,7 @@ public class Plugin implements ServerEventListener {
     private Logger webLogger;
 
     private Timer timer;
+    private java.util.concurrent.ScheduledFuture<?> liveUpdateStatsTask;
     private Map<String, MapUpdateService> mapUpdateServices;
     private boolean checksPaused;
     private PlayerSkinUpdater skinUpdater;
@@ -285,6 +287,12 @@ public class Plugin implements ServerEventListener {
 
                 // BlueMap for BTA: full map updates render the regions around online players first
                 RenderFocus.setPlayerRegions(this::playerRegions);
+
+                // BlueMap for BTA: opt-in summary of how quickly changes reach the map (core.conf live-update-stats)
+                LiveUpdateStats.setEnabled(coreConfig.isLiveUpdateStats());
+                if (coreConfig.isLiveUpdateStats())
+                    liveUpdateStatsTask = BlueMap.SCHEDULER.scheduleAtFixedRate(LiveUpdateStats::logSummary,
+                            LiveUpdateStats.INTERVAL_MINUTES, LiveUpdateStats.INTERVAL_MINUTES, TimeUnit.MINUTES);
 
                 // BlueMap for BTA: colours follow the live world's season (before anything renders)
                 // and re-render maps that were rendered with another resource pack
@@ -526,6 +534,9 @@ public class Plugin implements ServerEventListener {
             synchronized (this) {
 
                 RenderFocus.setPlayerRegions(null);
+                if (liveUpdateStatsTask != null) liveUpdateStatsTask.cancel(false);
+                liveUpdateStatsTask = null;
+                LiveUpdateStats.setEnabled(false);
 
                 //disable api
                 if (api != null) api.unregister();

@@ -67,6 +67,13 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
     // lazy cache of the last-updated timestamp for faster sorting
     private long regionLastUpdated = -1;
 
+    /**
+     * BlueMap for BTA: for {@link LiveUpdateStats}, when the region-file change was seen (-1: not a live update) and
+     * when rendering started. Not part of equality.
+     */
+    private volatile long changeSeenMillis = -1, startMillis = -1;
+    private int changedTiles;
+
     public WorldRegionUpdateTask(BmMap map, Vector2i regionPos) {
         this(map, regionPos, false);
     }
@@ -88,7 +95,13 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
         this.cancelled = false;
     }
 
+    /** BlueMap for BTA: marks this as a live update for {@link LiveUpdateStats}, with when the change was seen. */
+    public void setChangeSeen(long changeSeenMillis) {
+        this.changeSeenMillis = changeSeenMillis;
+    }
+
     private synchronized void init() {
+        if (changeSeenMillis >= 0) startMillis = System.currentTimeMillis();
 
         // calculate bounds
         this.regionGrid = map.getWorld().getRegionGrid();
@@ -143,6 +156,8 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
 
         if (tileRenderCount >= tileMaxCount * 0.75)
             map.getWorld().preloadRegionChunks(regionPos.getX(), regionPos.getY());
+
+        changedTiles = tileRenderCount + tileDeleteCount;
 
         if (tileRenderCount + tileDeleteCount == 0) {
             completed = true;
@@ -261,6 +276,11 @@ public final class WorldRegionUpdateTask implements MapRenderTask, SerializableR
 
         // request a (debounced) map save
         map.saveDebounced();
+
+        // only updates that changed tiles: BTA re-saves unchanged chunks often (e.g. ones with entities every 30 s)
+        if (changeSeenMillis >= 0 && startMillis >= 0 && changedTiles > 0)
+            LiveUpdateStats.liveUpdate(changedTiles, startMillis - changeSeenMillis,
+                    System.currentTimeMillis() - startMillis);
     }
 
     @Override

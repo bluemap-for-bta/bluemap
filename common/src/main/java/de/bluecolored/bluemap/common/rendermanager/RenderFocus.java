@@ -28,6 +28,8 @@ import de.bluecolored.bluemap.core.map.BmMap;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -36,23 +38,58 @@ import java.util.function.Function;
  */
 public final class RenderFocus {
 
+    /** Live updates within this many regions (in x and z) of a player's region count as near the player. */
+    public static final int NEAR_PLAYER_REGIONS = 1;
+    /** How long player regions are cached: the render queue asks often (see RenderManager), players move slowly. */
+    static final long CACHE_MILLIS = 1000;
+
     private static volatile Function<BmMap, Collection<Vector2i>> playerRegions;
+    private static final Map<String, Cached> cache = new ConcurrentHashMap<>();
+
+    private record Cached(long time, Collection<Vector2i> regions) {}
 
     private RenderFocus() {}
 
     /** Sets the function giving the region positions of the online players in a map's world (null to clear). */
     public static void setPlayerRegions(Function<BmMap, Collection<Vector2i>> provider) {
         playerRegions = provider;
+        cache.clear();
     }
 
     public static Collection<Vector2i> getPlayerRegions(BmMap map) {
         Function<BmMap, Collection<Vector2i>> provider = playerRegions;
         if (provider == null) return List.of();
+        long now = System.currentTimeMillis();
+        Cached cached = cache.get(map.getId());
+        if (cached != null && now - cached.time() < CACHE_MILLIS) return cached.regions();
+        Collection<Vector2i> regions;
         try {
-            return provider.apply(map);
+            regions = List.copyOf(provider.apply(map));
         } catch (RuntimeException ex) {
-            return List.of();
+            regions = List.of();
         }
+        cache.put(map.getId(), new Cached(now, regions));
+        return regions;
+    }
+
+    /** Squared distance (in regions) from the region to the nearest of the players' regions, or -1 without players. */
+    public static long distanceSquared(Collection<Vector2i> playerRegions, Vector2i region) {
+        long best = -1;
+        for (Vector2i player : playerRegions) {
+            long dx = region.getX() - player.getX(), dz = region.getY() - player.getY();
+            long distance = dx * dx + dz * dz;
+            if (best < 0 || distance < best) best = distance;
+        }
+        return best;
+    }
+
+    /** Whether the region is within {@link #NEAR_PLAYER_REGIONS} of a player's region (in x and z). */
+    public static boolean isNearPlayer(Collection<Vector2i> playerRegions, Vector2i region) {
+        for (Vector2i player : playerRegions) {
+            if (Math.abs(player.getX() - region.getX()) <= NEAR_PLAYER_REGIONS &&
+                    Math.abs(player.getY() - region.getY()) <= NEAR_PLAYER_REGIONS) return true;
+        }
+        return false;
     }
 
 }

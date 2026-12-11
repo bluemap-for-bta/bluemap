@@ -56,13 +56,6 @@ public class MapUpdateService extends Thread {
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(0);
 
-    /**
-     * BlueMap for BTA: live updates of regions at most this many regions away from an online player (3x3 regions
-     * around each player) run before everything else; others join the normal queue, so a burst of changes far away
-     * (e.g. snowfall when the season changes) doesn't hold back the changes next to players.
-     */
-    static final int PRIORITY_REGION_DISTANCE = 1;
-
     private final BmMap map;
     private final RenderManager renderManager;
     private volatile Instant lastFullUpdate;
@@ -75,6 +68,8 @@ public class MapUpdateService extends Thread {
     private boolean checksPaused;
 
     private final Map<Vector2i, ScheduledFuture<?>> scheduledUpdates;
+    /** BlueMap for BTA: when the first not yet rendered change of each region was seen (for LiveUpdateStats). */
+    private final Map<Vector2i, Long> changeSeen = new HashMap<>();
     private final Cache<Vector2i, Long> lastUpdateTimes;
     private @Nullable ScheduledFuture<?> fullUpdateTask;
 
@@ -145,16 +140,31 @@ public class MapUpdateService extends Thread {
         // changes within the cooldown are collected into one update when it ends. BTA saves changed chunks every few
         // seconds (autosaveInterval), so an already scheduled update is kept instead of being pushed back by every
         // save; it reads the region as it is when it runs.
+        changeSeen.putIfAbsent(regionPos, System.currentTimeMillis());
         ScheduledFuture<?> task = scheduledUpdates.get(regionPos);
         if (task != null && !task.isDone()) return;
 
         Long lastUpdateTime = lastUpdateTimes.getIfPresent(regionPos);
         if (lastUpdateTime == null) lastUpdateTime = 0L;
         long timeSinceLastUpdate = System.currentTimeMillis() - lastUpdateTime;
-        long delay = Math.max(regionUpdateCooldown.toMillis() - timeSinceLastUpdate, 1000);
+        long delay = Math.max(cooldownMillis(regionPos) - timeSinceLastUpdate, 1000);
 
         task = BlueMap.SCHEDULER.schedule(() -> scheduleRegionUpdate(regionPos), delay, TimeUnit.MILLISECONDS);
         scheduledUpdates.put(regionPos, task);
+    }
+
+    /**
+     * BlueMap for BTA: regions near an online player (see {@link RenderFocus#isNearPlayer}) use half the cooldown, so
+     * players' own changes show up sooner; the rest use the full {@code update-cooldown}. Still a throttle: changes
+     * during the cooldown are collected into one update.
+     */
+    private long cooldownMillis(Vector2i regionPos) {
+        return cooldownMillis(regionUpdateCooldown.toMillis(),
+                RenderFocus.isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos));
+    }
+
+    static long cooldownMillis(long configuredMillis, boolean nearPlayer) {
+        return nearPlayer ? configuredMillis / 2 : configuredMillis;
     }
 
     private synchronized void scheduleRegionUpdate(Vector2i regionPos) {
@@ -175,8 +185,13 @@ public class MapUpdateService extends Thread {
             }
 
             scheduledUpdates.remove(regionPos);
-            // BlueMap for BTA: live updates near players run before a running full update instead of waiting for it
-            if (isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos)) renderManager.scheduleRenderTaskPriority(task);
+            Long seen = changeSeen.remove(regionPos);
+            task.setChangeSeen(seen != null ? seen : System.currentTimeMillis());
+            boolean nearPlayer = RenderFocus.isNearPlayer(RenderFocus.getPlayerRegions(map), regionPos);
+            // BlueMap for BTA: live updates near players (3x3 regions around each) run before everything else, nearest
+            // first (see RenderManager); others join the normal queue, so a burst of changes far away (e.g. snowfall
+            // when the season changes) doesn't hold back the changes next to players
+            if (nearPlayer) renderManager.scheduleRenderTaskPriority(task);
             else renderManager.scheduleRenderTask(task);
             lastUpdateTimes.put(regionPos, System.currentTimeMillis());
 
@@ -184,14 +199,6 @@ public class MapUpdateService extends Thread {
         } catch (Exception ex) {
             Logger.global.logError("Exception trying to schedule update for region " + regionPos + " of map '" + map.getId() + "'.", ex);
         }
-    }
-
-    static boolean isNearPlayer(Collection<Vector2i> playerRegions, Vector2i regionPos) {
-        for (Vector2i player : playerRegions) {
-            if (Math.abs(player.getX() - regionPos.getX()) <= PRIORITY_REGION_DISTANCE &&
-                    Math.abs(player.getY() - regionPos.getY()) <= PRIORITY_REGION_DISTANCE) return true;
-        }
-        return false;
     }
 
     /**

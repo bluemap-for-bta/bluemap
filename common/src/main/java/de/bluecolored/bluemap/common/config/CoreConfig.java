@@ -48,6 +48,8 @@ public class CoreConfig {
     private boolean scanForModResources = false;
     // BlueMap for BTA: dimensions (e.g. "minecraft:drift") that don't get a map when they first appear
     private java.util.List<String> skipNewDimensions = java.util.List.of();
+    // BlueMap for BTA: a log summary every 10 minutes of how quickly changes reach the map
+    private boolean liveUpdateStats = false;
 
     private LogConfig log = new LogConfig();
 

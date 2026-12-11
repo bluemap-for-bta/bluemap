@@ -24,14 +24,12 @@
  */
 package de.bluecolored.bluemap.common.rendermanager;
 
+import com.flowpowered.math.vector.Vector2i;
 import de.bluecolored.bluemap.core.util.math.MathUtil;
-import de.bluecolored.bluemap.core.BlueMap;
 import de.bluecolored.bluemap.core.logger.Logger;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -56,10 +54,6 @@ public class RenderManager {
      * full map update) at the next point where no render thread is working on it.
      */
     private final Set<RenderTask> priorityTasks = Collections.newSetFromMap(new IdentityHashMap<>());
-    /** BlueMap for BTA: per map: [live updates done, times the running task was paused]; logged every 5 minutes. */
-    private final Map<String, int[]> priorityStats = new TreeMap<>();
-    private static final long PRIORITY_SUMMARY_MINUTES = 5;
-    private ScheduledFuture<?> prioritySummaryTask;
     private final Map<RenderTask, Long> completedTasks;
 
     public RenderManager() {
@@ -98,10 +92,6 @@ public class RenderManager {
 
             this.running = true;
 
-            if (prioritySummaryTask != null) prioritySummaryTask.cancel(false);
-            prioritySummaryTask = BlueMap.SCHEDULER.scheduleAtFixedRate(this::logPrioritySummary,
-                    PRIORITY_SUMMARY_MINUTES, PRIORITY_SUMMARY_MINUTES, TimeUnit.MINUTES);
-
             for (int i = 0; i < threadCount; i++) {
                 WorkerThread worker = new WorkerThread(threadPriority);
                 this.workerThreads.add(worker);
@@ -113,8 +103,6 @@ public class RenderManager {
     public void stop() {
         synchronized (this.workerThreads) {
             this.running = false;
-            if (prioritySummaryTask != null) prioritySummaryTask.cancel(false);
-            prioritySummaryTask = null;
             for (WorkerThread worker : workerThreads) worker.interrupt();
             if (progressTracker != null) progressTracker.cancel();
         }
@@ -212,21 +200,58 @@ public class RenderManager {
         }
     }
 
-    private static String mapId(RenderTask task) {
-        return task instanceof MapRenderTask mapTask ? mapTask.getMap().getId() : "-";
+    /**
+     * BlueMap for BTA: the index (from {@code start}) of the task that should run next before everything else, or -1.
+     * Candidates are the live updates scheduled with {@link #scheduleRenderTaskPriority}, and queued region updates
+     * that a player has come near since they were queued. Those in a map with a player go first, nearest region first
+     * (players' own changes show up soonest), then the others in queue order. Called at every task switch and, while a
+     * normal task runs, before each piece of its work: one pass over a short queue, with player positions cached
+     * ({@link RenderFocus}). Call while holding the {@code renderTasks} lock.
+     */
+    private int nextPriorityIndex(int start) {
+        int best = -1;
+        long bestScore = Long.MAX_VALUE;
+        int index = 0;
+        for (RenderTask queued : renderTasks) {
+            if (index >= start) {
+                long score = priorityScore(queued);
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = index;
+                }
+            }
+            index++;
+        }
+        return best;
     }
 
-    /** BlueMap for BTA: one debug line per map with the live updates of the last minutes, if there were any. */
-    private void logPrioritySummary() {
-        Map<String, int[]> stats;
-        synchronized (this.renderTasks) {
-            if (priorityStats.isEmpty()) return;
-            stats = new TreeMap<>(priorityStats);
-            priorityStats.clear();
+    /** Lower runs sooner; {@link Long#MAX_VALUE}: not a priority task. */
+    private long priorityScore(RenderTask task) {
+        boolean priority = priorityTasks.contains(task);
+        if (task instanceof WorldRegionUpdateTask region)
+            return priorityScore(priority, RenderFocus.getPlayerRegions(region.getMap()), region.getRegionPos());
+        return priorityScore(priority, List.of(), null);
+    }
+
+    /**
+     * Region updates in a map with players: squared distance to the nearest player's region (a scheduled live update
+     * at any distance, a normal one only when near a player). Other scheduled live updates: after those. Otherwise
+     * {@link Long#MAX_VALUE}.
+     */
+    static long priorityScore(boolean priority, Collection<Vector2i> playerRegions, Vector2i region) {
+        if (region != null && (priority || RenderFocus.isNearPlayer(playerRegions, region))) {
+            long distance = RenderFocus.distanceSquared(playerRegions, region);
+            if (distance >= 0) return distance;
         }
-        stats.forEach((map, counts) -> Logger.global.logDebug("Map '" + map + "': " + counts[0] +
-                " live updates in the last " + PRIORITY_SUMMARY_MINUTES + " minutes, running task paused " +
-                counts[1] + " times for them"));
+        return priority ? Long.MAX_VALUE - 1 : Long.MAX_VALUE;
+    }
+
+    /** Moves the queued task at {@code index} to the front and marks it as a priority task. */
+    private void moveToFront(int index) {
+        RenderTask task = renderTasks.remove(index);
+        renderTasks.addFirst(task);
+        priorityTasks.add(task);
+        LiveUpdateStats.reordered();
     }
 
     public int scheduleRenderTasksNext(RenderTask... tasks) {
@@ -371,19 +396,13 @@ public class RenderManager {
             task = this.renderTasks.getFirst();
 
             // BlueMap for BTA: a waiting priority task pauses the running task once no thread is busy with it
+            // (a running region update that is itself near a player counts as a priority task and isn't paused)
+            if (!priorityTasks.contains(task) && priorityScore(task) != Long.MAX_VALUE) priorityTasks.add(task);
             if (!priorityTasks.contains(task)) {
-                RenderTask waiting = null;
-                for (RenderTask queued : renderTasks) {
-                    if (priorityTasks.contains(queued)) {
-                        waiting = queued;
-                        break;
-                    }
-                }
-                if (waiting != null) {
+                int waiting = nextPriorityIndex(1);
+                if (waiting > 0) {
                     if (busyCount.get() <= 0) {
-                        priorityStats.computeIfAbsent(mapId(waiting), k -> new int[2])[1]++;
-                        renderTasks.remove(waiting);
-                        renderTasks.addFirst(waiting);
+                        moveToFront(waiting);
                         this.newTask = true;
                         renderTasks.notifyAll();
                     } else {
@@ -403,9 +422,11 @@ public class RenderManager {
             if (!task.hasMoreWork()) {
                 if (busyCount.get() <= 0) {
                     RenderTask completed = this.renderTasks.removeFirst();
-                    if (this.priorityTasks.remove(completed))
-                        priorityStats.computeIfAbsent(mapId(completed), k -> new int[2])[0]++;
+                    this.priorityTasks.remove(completed);
                     this.completedTasks.put(completed, System.currentTimeMillis());
+                    // BlueMap for BTA: the next task is the priority task nearest a player right now, not the oldest
+                    int next = nextPriorityIndex(0);
+                    if (next > 0) moveToFront(next);
                     this.renderTasks.notifyAll();
 
                     this.newTask = true;

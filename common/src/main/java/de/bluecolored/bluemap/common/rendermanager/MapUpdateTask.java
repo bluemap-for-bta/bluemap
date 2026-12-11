@@ -70,13 +70,10 @@ public final class MapUpdateTask extends CombinedRenderTask implements MapRender
         long bestDistance = Long.MAX_VALUE;
         for (int i = index; i < tasks.size(); i++) {
             if (!(tasks.get(i) instanceof WorldRegionUpdateTask region)) continue;
-            for (Vector2i player : focus) {
-                long dx = region.getRegionPos().getX() - player.getX(), dz = region.getRegionPos().getY() - player.getY();
-                long distance = dx * dx + dz * dz;
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    best = i;
-                }
+            long distance = RenderFocus.distanceSquared(focus, region.getRegionPos());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
             }
         }
         if (best != index) {

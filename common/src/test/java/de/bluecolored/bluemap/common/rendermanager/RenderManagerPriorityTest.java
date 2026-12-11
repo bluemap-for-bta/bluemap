@@ -23,6 +23,7 @@
  */
 package de.bluecolored.bluemap.common.rendermanager;
 
+import com.flowpowered.math.vector.Vector2i;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -81,6 +82,24 @@ public class RenderManagerPriorityTest {
 
         assertEquals(List.of("live", "full", "normal"), finished);
         assertEquals(200, full.done.get());
+    }
+
+    @Test
+    public void liveUpdatesNearestToPlayersGoFirst() {
+        List<Vector2i> players = List.of(new Vector2i(0, -1), new Vector2i(8, 8));
+        long own = RenderManager.priorityScore(true, players, new Vector2i(0, -1));
+        long next = RenderManager.priorityScore(true, players, new Vector2i(1, -1));
+        long far = RenderManager.priorityScore(true, players, new Vector2i(4, 4));
+        long noPlayers = RenderManager.priorityScore(true, List.of(), new Vector2i(0, 0));
+        long notRegion = RenderManager.priorityScore(true, List.of(), null);
+        assertTrue(own < next && next < far && far < noPlayers, "player's map first, nearest region first");
+        assertEquals(noPlayers, notRegion);
+        assertTrue(noPlayers < Long.MAX_VALUE, "live updates without players still beat normal tasks");
+
+        // a normal (queued) region update is promoted only once a player is near it
+        assertEquals(1, RenderManager.priorityScore(false, players, new Vector2i(1, -1)));
+        assertEquals(Long.MAX_VALUE, RenderManager.priorityScore(false, players, new Vector2i(4, 4)));
+        assertEquals(Long.MAX_VALUE, RenderManager.priorityScore(false, List.of(), new Vector2i(0, 0)));
     }
 
 }

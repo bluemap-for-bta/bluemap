@@ -9,7 +9,7 @@ and removed features ([removed-features.md](removed-features.md)).
 - **Throttle instead of debounce** (`MapUpdateService.updateRegion`). Upstream pushed a region's update back with
   every file change, and BTA saves busy regions every few seconds (`autosaveInterval`), so they never updated. Now
   the first change renders after 1 s, later changes within `update-cooldown` (core.conf, default 10 s) are collected
-  into one update when the cooldown ends.
+  into one update when the cooldown ends. Regions within one region of an online player use half the cooldown.
 - **One render per region** (`MapUpdateService.scheduleRegionUpdate`). Scheduling a region task cancels that region's
   running task, and a region task records its progress only when it finishes. A new update for a region therefore
   waits until the queued or running task for it is done; the next one then re-renders only the chunks that changed.
@@ -25,14 +25,23 @@ and removed features ([removed-features.md](removed-features.md)).
 ## Render priority
 
 - **Live updates near players first** (`RenderManager.scheduleRenderTaskPriority`). Live updates of regions within
-  one region of an online player (`MapUpdateService.PRIORITY_REGION_DISTANCE`) are priority tasks: they pause a
-  running task (e.g. a full map update) as soon as no render thread is busy with it, run, and the paused task
-  resumes where it stopped. Upstream appended them behind a running full update. Live updates farther away join the
-  normal queue, so a burst of changes far away (e.g. snowfall) doesn't hold back the ones next to players.
+  one region of an online player (`RenderFocus.isNearPlayer`) are priority tasks: they pause a running task (e.g. a
+  full map update) as soon as no render thread is busy with it, run, and the paused task resumes where it stopped.
+  Upstream appended them behind a running full update. Live updates farther away join the normal queue, so a burst of
+  changes far away (e.g. snowfall) doesn't hold back the ones next to players.
+- **Nearest first, re-picked at every switch** (`RenderManager.nextPriorityIndex`). Among waiting priority tasks, the
+  next one is a region update in a map with players, nearest a player first, then the others in queue order. A
+  normal queued region update a player has come near since is promoted. A running region update near a player isn't
+  paused for another. Player positions are cached for a second (`RenderFocus`), so a pick is one pass over the queue.
+- **Shorter cooldown near players** (`MapUpdateService.cooldownMillis`): half of `update-cooldown` (5 s by default).
 - **Full updates start around players** (`RenderFocus`, `MapUpdateTask.beforeSubTask`). Before each region, a full
   update picks the remaining region closest to an online player in the map's world (the plugin provides the
   positions); without players, upstream's order (least recently updated, then distance from 0,0) stays.
-- Debug log: one summary line per map every 5 minutes (live updates done, pauses) when there were any.
+- **Opt-in stats** (`LiveUpdateStats`, core.conf `live-update-stats`, default off): one log line every 10 minutes
+  with the live updates that changed tiles (time from the change being saved to the map, split into waiting and
+  rendering), how often the queue moved a task ahead for players, and (from the server mod) BTA's autosaves.
+  Nothing is logged for an interval without map changes or saved player changes (an idle server stays quiet).
+  Replaces the earlier debug summary every 5 minutes.
 
 ## Seasons
 
