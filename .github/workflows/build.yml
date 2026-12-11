@@ -5,33 +5,41 @@ name: CI
 
 on:
   push:
-    branches: ["*"]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request supersedes the running check.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: bluemap
+          persist-credentials: false
           submodules: recursive
           fetch-depth: 0 # needed for versioning
       - name: Checkout the BlueNBT fork
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ github.repository_owner }}/bluenbt
           ref: bta
           path: bluenbt
+          persist-credentials: false
           fetch-depth: 0
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           # 17 for the build (toolchain), 21 to run Gradle (listed last: it becomes JAVA_HOME)
@@ -41,6 +49,7 @@ jobs:
           cache: gradle
           cache-dependency-path: |
             bluemap/**/*.gradle*
+            bluemap/gradle/libs.versions.toml
             bluemap/gradle/wrapper/gradle-wrapper.properties
       - name: Tests
         working-directory: bluemap

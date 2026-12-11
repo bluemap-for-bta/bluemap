@@ -18,7 +18,8 @@ export default defineConfig({
         __INTLIFY_PROD_DEVTOOLS__: false,
     },
     build: {
-        sourcemap: true
+        // BlueMap for BTA: no source maps; they are most of the shipped web app's size
+        sourcemap: false
     },
     server: {
         proxy: {

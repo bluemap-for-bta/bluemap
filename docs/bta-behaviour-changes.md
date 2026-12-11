@@ -82,10 +82,12 @@ Without the property nothing changes.
   Upstream serves each connection on a virtual thread; the Java 17 backport uses a thread pool
   (`max-connection-threads`, 256), which about 40 viewers could fill with idle keep-alive connections and live
   streams, leaving new connections queued with nothing in the log. Now: a connection that sends no request for 15 s
-  (30 s for its first) is closed; at most 128 live (SSE) streams, further ones get `503` and the web app polls instead;
+  (30 s for its first) is closed, and one whose request takes over 45 s in all, or whose single write blocks over
+  30 s, too; at most 128 live (SSE) streams across all maps, further ones get `503` and the web app polls instead;
   at most 128 connections wait for a thread, beyond that they are closed with a warning in the log (once a minute).
   The log files (`core.conf` and `webserver.conf` `log.file`) roll over at 5 MB and keep 3 files, named
   `<file>.0` (newest), `.1`, `.2`; an older plain `<file>` is no longer written and can be deleted.
+- **No source maps** in the bundled web app (`vite.config.js`): they were most of its size (about 5 MB).
 - **Player markers:** names rendered as text, not HTML; BTA chat colours shown (`Player.getNameColor`, validated
   `#rrggbb`); player heads retried a few times when the skin isn't there yet.
 - **`player-update-interval`** (`plugin.conf`, ms, default 1000, min 100): how often player positions are sampled,
