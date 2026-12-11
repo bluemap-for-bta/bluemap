@@ -70,7 +70,6 @@ Without the property nothing changes.
   New map configs default to twice BTA's minimum, so dark places stay readable without going full-bright: overworld
   and Drift 0.1 (upstream's value), nether 0.3 (upstream: 0.6). Existing map configs keep their value.
 
-- **Slice slider (prototype)** (Settings → "Slice (prototype)" → "Hide above Y"): hides hires geometry above a chosen height, to look into enclosed spaces (`sliceY` uniform in `MapViewer`, discard in `HiresFragmentShader`). Low-res tiles aren't cut; caves removed by `remove-caves-below-y` stay removed; not saved in the user settings.
 - **Web app files re-extracted when the bundled web app changes** (`WebFilesManager`, `.webapp-hash`). Upstream only
   extracted them when `index.html` was missing, so upgrades kept the old web app. Edits to shipped files are
   overwritten; other files are kept.
@@ -99,6 +98,23 @@ Upstream creates map configs only when the `maps/` folder doesn't exist yet. Her
 creates a map config for each loaded dimension of the server's world that no map config covers (same world folder
 and dimension), e.g. one a content mod added later, and logs it. Dimensions listed in `skip-new-dimensions`
 (core.conf) are left out, so a deliberately deleted map stays deleted. `BlueMapConfigManager.loadMapConfigs`.
+
+## Which maps the web app lists
+
+BTA generates the area around the world spawn (196 blocks, the spawn point in `level.dat`) in every dimension the
+server allows, so upstream would list a small map of a dimension nobody has been to. `plugin.conf` `list-maps` decides
+which maps of BTA dimensions the web app lists (`settings.json` `maps`; `BlueMapService.listedMapConfigs`,
+`BtaMapChecks.isListed`); the overworld and maps of other worlds are always listed:
+
+- `visited` (default): once a player has been in the dimension. Every 5 seconds `BtaMapChecks.checkMapList` marks the
+  maps of the dimensions online players are in (`bta-visited` in `pluginState.json`).
+- `explored`: once the dimension has saved chunks outside the spawn area (`BtaWorld.hasChunksOutsideSpawnArea`,
+  `BtaSpawnArea`; reads region headers only, of regions not entirely inside the area). Chunks left around an earlier
+  spawn point count as explored.
+- `always`: upstream's behaviour.
+
+Unlisted maps are still loaded, rendered and watched. Once one is to be listed, `settings.json` is written again
+(checked every 5 seconds); open pages show the map after a reload. `/bluemap maps` lists all maps.
 
 ## Mod jars not scanned by default
 

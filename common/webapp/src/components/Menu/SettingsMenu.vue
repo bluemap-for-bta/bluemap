@@ -13,12 +13,6 @@
               @update="mapViewer.uniforms.ambientLight.value = $event; $bluemap.mapViewer.redraw()">{{$t('lighting.ambientLight')}}</Slider>
     </Group>
 
-    <Group :title="$t('slice.title')">
-      <Slider :value="Math.min(mapViewer.uniforms.sliceMaxY.value, sliceSliderMax)" :min="0" :max="sliceSliderMax" :step="1"
-              :formatter="v => v >= sliceSliderMax ? $t('slice.off') : v"
-              @update="mapViewer.uniforms.sliceMaxY.value = $event >= sliceSliderMax ? sliceOff : $event; $bluemap.mapViewer.redraw()">{{$t('slice.height')}}</Slider>
-    </Group>
-
     <Group :title="$t('resolution.title')">
       <SimpleButton v-for="stage of qualityStages" :key="stage.name"
                     :active="mapViewer.superSampling === stage.value"
@@ -76,7 +70,6 @@ import SimpleButton from "./SimpleButton.vue";
 import Slider from "./Slider.vue";
 import SwitchButton from "./SwitchButton.vue";
 import {i18n, setLanguage} from "../../i18n";
-import {SLICE_OFF, SLICE_SLIDER_MAX} from "../../js/MapViewer"; // BlueMap for BTA
 
 const themes = [
   {get name(){ return i18n.t("theme.default")}, value: null},
@@ -97,8 +90,6 @@ name: "SettingsMenu",
   data() {
     return {
       appState: this.$bluemap.appState,
-      sliceOff: SLICE_OFF, // BlueMap for BTA
-      sliceSliderMax: SLICE_SLIDER_MAX,
       mapViewer: this.$bluemap.mapViewer.data,
       settings: {
         ...{

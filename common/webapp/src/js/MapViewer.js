@@ -39,10 +39,6 @@ import {MarkerSet} from "./markers/MarkerSet";
 import {reactive} from "vue";
 import WebGL from "three/addons/capabilities/WebGL";
 
-// BlueMap for BTA: value of the sliceMaxY uniform that hides nothing, and the slider position (block height) that means "off"
-export const SLICE_OFF = 10000;
-export const SLICE_SLIDER_MAX = 256;
-
 export class MapViewer {
 
 	/**
@@ -67,8 +63,6 @@ export class MapViewer {
 				skyColor: { value: new Color(0.5, 0.5, 1) },
 				voidColor: { value: new Color(0, 0, 0) },
 				chunkBorders: { value: false },
-				// BlueMap for BTA: hires geometry above this height is hidden (detailed view only); SLICE_OFF = hide nothing
-				sliceMaxY: { value: SLICE_OFF },
 				hiresTileMap: {
 					value: {
 						map: null,
@@ -426,7 +420,6 @@ export class MapViewer {
 					this.data.uniforms.skyColor.value = map.data.skyColor;
 					this.data.uniforms.voidColor.value = map.data.voidColor;
 					this.data.uniforms.ambientLight.value = map.data.ambientLight;
-					this.data.uniforms.sliceMaxY.value = SLICE_OFF; // BlueMap for BTA
 					this.data.uniforms.sunlightStrength.value = map.data.skyLight;
 					this.data.uniforms.hiresTileMap.value.map = map.hiresTileManager.tileMap.texture;
 					this.data.uniforms.hiresTileMap.value.scale.set(map.data.hires.tileSize.x, map.data.hires.tileSize.z);

@@ -61,11 +61,23 @@ public class PluginConfig {
 
     private boolean savePlayerChangesFirst = true;
 
+    private MapListing listMaps = MapListing.VISITED;
+
     /**
      * Milliseconds between player updates (at least 100).
      */
     public int getPlayerUpdateInterval() {
         return Math.max(playerUpdateInterval, 100);
+    }
+
+    /** BlueMap for BTA: which maps of BTA dimensions the web app lists ({@code list-maps}). */
+    public enum MapListing {
+        /** Once a player has been in the dimension. */
+        VISITED,
+        /** Once the dimension has chunks outside the spawn area BTA generates in every dimension. */
+        EXPLORED,
+        /** All maps, like BlueMap. */
+        ALWAYS
     }
 
 }

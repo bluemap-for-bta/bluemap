@@ -24,6 +24,7 @@
 package de.bluecolored.bluemap.core.world.bta;
 
 import com.flowpowered.math.vector.Vector2i;
+import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.resources.pack.datapack.DataPack;
 import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.util.Key;
@@ -139,6 +140,30 @@ public class BtaWorld implements World {
     @Override
     public Collection<Vector2i> listRegions() {
         return chunkGrid.listRegions();
+    }
+
+    /**
+     * True if the dimension has saved chunks outside the area BTA generates around the world spawn at every start (see
+     * {@link BtaSpawnArea}): someone has been there. Reads only region file names and headers, and only of the regions
+     * not entirely inside the spawn area. False while {@code level.dat} can't be read.
+     */
+    public boolean hasChunksOutsideSpawnArea() {
+        Collection<Vector2i> regions = chunkGrid.listRegions();
+        if (regions.isEmpty()) return false;
+        BtaSpawnArea spawnArea = BtaSpawnArea.of(worldFolder);
+        if (spawnArea == null) return false;
+        for (Vector2i region : regions) {
+            if (spawnArea.containsRegion(region.getX(), region.getY())) continue;
+            boolean[] found = {false};
+            try {
+                chunkGrid.getRegion(region.getX(), region.getY()).iterateAllChunks((ChunkConsumer.ListOnly<Chunk>)
+                        (chunkX, chunkZ, lastModified) -> found[0] |= !spawnArea.contains(chunkX, chunkZ));
+            } catch (IOException ex) {
+                Logger.global.logDebug("Failed to list the chunks of region " + region + " in " + dimensionFolder + ": " + ex);
+            }
+            if (found[0]) return true;
+        }
+        return false;
     }
 
     @Override

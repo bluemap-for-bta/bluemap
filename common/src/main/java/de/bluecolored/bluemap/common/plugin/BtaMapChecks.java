@@ -26,6 +26,8 @@ package de.bluecolored.bluemap.common.plugin;
 import com.flowpowered.math.vector.Vector2i;
 import com.flowpowered.math.vector.Vector3d;
 import de.bluecolored.bluemap.common.BlueMapService;
+import de.bluecolored.bluemap.common.config.ConfigurationException;
+import de.bluecolored.bluemap.common.config.PluginConfig.MapListing;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
 import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
@@ -48,28 +50,36 @@ import java.util.Set;
 /**
  * What the plugin does for BTA maps besides rendering them. It gives each BTA map's world its live
  * colour season and re-renders when the season or the resource pack a map was drawn with changed, finds the regions
- * players are in (see {@link RenderFocus}), and pauses the background checks while nobody is online. Created by the
- * plugin on load, one instance per load.
+ * players are in (see {@link RenderFocus}), pauses the background checks while nobody is online, and decides which
+ * maps the web app lists (plugin.conf {@code list-maps}). Created by the plugin on load, one instance per load.
  */
 class BtaMapChecks {
 
-    /** How often the plugin runs {@link #checkColorContexts()}. */
-    static final long COLOR_CONTEXT_CHECK_INTERVAL_MILLIS = 5000;
+    /** How often the plugin runs {@link #checkColorContexts()} and {@link #checkMapList()}. */
+    static final long CHECK_INTERVAL_MILLIS = 5000;
 
     private final Server serverInterface;
     private final BlueMapService blueMap;
     private final PluginState pluginState;
     private final RenderManager renderManager;
+    private final MapListing mapListing;
 
     private boolean checksPaused;
     /** Set by {@link #close()}: the plugin is unloading, so the timer's checks stop touching the closing service. */
     private boolean closed;
 
-    BtaMapChecks(Server serverInterface, BlueMapService blueMap, PluginState pluginState, RenderManager renderManager) {
+    BtaMapChecks(Server serverInterface, BlueMapService blueMap, PluginState pluginState, RenderManager renderManager,
+                 MapListing mapListing) {
         this.serverInterface = serverInterface;
         this.blueMap = blueMap;
         this.pluginState = pluginState;
         this.renderManager = renderManager;
+        this.mapListing = mapListing;
+    }
+
+    /** Stops the checks; waits for one that is running (they are synchronized). */
+    synchronized void close() {
+        closed = true;
     }
 
     /** The region positions of the online players in the world of the given map. */
@@ -100,11 +110,6 @@ class BtaMapChecks {
      * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
      * threads busy most of the time.
      */
-    /** Stops the checks; waits for one that is running (they are synchronized). */
-    synchronized void close() {
-        closed = true;
-    }
-
     synchronized void checkColorContexts() {
         if (closed) return;
         try {
@@ -166,6 +171,55 @@ class BtaMapChecks {
             }
         } catch (RuntimeException ex) {
             Logger.global.logError("Exception trying to check the resource packs of the maps", ex);
+        }
+    }
+
+    /**
+     * Whether the web app lists the map ({@code list-maps}; the filter of {@link BlueMapService#setListedMapFilter}).
+     * Maps of other worlds and BTA overworld maps are always listed; another dimension's map once a player has been
+     * there ("visited", see {@link #checkMapList()}) or it has chunks outside the spawn area ("explored", see
+     * {@link BtaWorld#hasChunksOutsideSpawnArea()}).
+     */
+    boolean isListed(BmMap map) {
+        if (!(map.getWorld() instanceof BtaWorld world) || world.getDimension().equals(BtaWorld.DIMENSION_OVERWORLD)) {
+            return true;
+        }
+        return switch (mapListing) {
+            case VISITED -> pluginState.getMapState(map).isBtaVisited();
+            case EXPLORED -> world.hasChunksOutsideSpawnArea();
+            case ALWAYS -> true;
+        };
+    }
+
+    /**
+     * Marks the maps of the dimensions online players are in as visited ("visited"), and lists maps in the web app
+     * that are now to be listed (see {@link BlueMapService#updateListedMaps}).
+     */
+    synchronized void checkMapList() {
+        if (closed) return;
+        try {
+            if (mapListing == MapListing.VISITED) recordVisits();
+            blueMap.updateListedMaps();
+        } catch (ConfigurationException | RuntimeException ex) {
+            Logger.global.logError("Exception trying to update the web app's map list", ex);
+        }
+    }
+
+    private void recordVisits() {
+        Collection<Player> players = serverInterface.getOnlinePlayers().values();
+        if (players.isEmpty()) return;
+        for (BmMap map : blueMap.getMaps().values()) {
+            if (!(map.getWorld() instanceof BtaWorld)) continue;
+            PluginState.MapState state = pluginState.getMapState(map);
+            if (state.isBtaVisited()) continue;
+            ServerWorld serverWorld = serverInterface.getServerWorld(map.getWorld()).orElse(null);
+            if (serverWorld == null) continue;
+            for (Player player : players) {
+                if (serverWorld.equals(player.getWorld())) {
+                    state.setBtaVisited(true);
+                    break;
+                }
+            }
         }
     }
 

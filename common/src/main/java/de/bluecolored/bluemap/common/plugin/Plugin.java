@@ -279,12 +279,14 @@ public class Plugin implements ServerEventListener {
                 //initialize render manager
                 renderManager = new RenderManager();
 
-                // BlueMap for BTA: colours follow the live world's season (before anything renders)
-                // and maps that were rendered with another resource pack are re-rendered
-                btaChecks = new BtaMapChecks(serverInterface, blueMap, pluginState, renderManager);
+                // BlueMap for BTA: colours follow the live world's season (before anything renders), maps that were
+                // rendered with another resource pack are re-rendered, and the web app lists maps by list-maps
+                btaChecks = new BtaMapChecks(serverInterface, blueMap, pluginState, renderManager, pluginConfig.getListMaps());
+                blueMap.setListedMapFilter(btaChecks::isListed);
                 RenderFocus.setPlayerRegionsProvider(btaChecks::playerRegionsOf);
                 btaChecks.checkColorContexts();
                 btaChecks.checkPackChange();
+                btaChecks.checkMapList(); // records the dimensions players are in before the map list is written
 
                 //update webapp and settings
                 if (webappConfig.isEnabled())
@@ -347,15 +349,17 @@ public class Plugin implements ServerEventListener {
                 };
                 timer.schedule(fileWatcherRestartTask, TimeUnit.HOURS.toMillis(1), TimeUnit.HOURS.toMillis(1));
 
-                // BlueMap for BTA: re-render maps when their world's season changes
-                TimerTask colorContextTask = new TimerTask() {
+                // BlueMap for BTA: re-render maps when their world's season changes; list maps once visited or explored
+                TimerTask btaChecksTask = new TimerTask() {
                     @Override
                     public void run() {
                         BtaMapChecks checks = btaChecks;
-                        if (checks != null) checks.checkColorContexts();
+                        if (checks == null) return;
+                        checks.checkColorContexts();
+                        checks.checkMapList();
                     }
                 };
-                timer.schedule(colorContextTask, BtaMapChecks.COLOR_CONTEXT_CHECK_INTERVAL_MILLIS, BtaMapChecks.COLOR_CONTEXT_CHECK_INTERVAL_MILLIS);
+                timer.schedule(btaChecksTask, BtaMapChecks.CHECK_INTERVAL_MILLIS, BtaMapChecks.CHECK_INTERVAL_MILLIS);
 
                 // BlueMap for BTA: opt-in summary of how quickly changes reach the map (core.conf live-update-stats)
                 LiveUpdateStats.setEnabled(coreConfig.isLiveUpdateStats());

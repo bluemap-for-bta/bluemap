@@ -42,7 +42,6 @@ uniform float animationFrameIndex;
 uniform float animationInterpolationFrameIndex;
 uniform float animationInterpolation;
 uniform bool chunkBorders;
-uniform float sliceMaxY;
 
 varying vec3 vPosition;
 varying vec3 vWorldPosition;
@@ -57,9 +56,6 @@ varying float vBlocklight;
 ${LIGHT_RAMP_GLSL}
 
 void main() {
-	// BlueMap for BTA: cut away everything above the slice height (faces at the top of block sliceMaxY stay)
-	const float SLICE_EPSILON = 0.001;
-	if (vWorldPosition.y > sliceMaxY + 1.0 + SLICE_EPSILON) discard;
 
 	vec4 color = texture(textureImage, vec2(vUv.x, animationFrameHeight * (vUv.y + animationFrameIndex)));
 	if (animationInterpolation > 0.0) {

@@ -77,10 +77,13 @@ public class BlueMapService implements Closeable {
     private final WebFilesManager webFilesManager;
 
     private ResourcePack resourcePack;
-    private BtaResourcePacks.@Nullable Selection btaSelection; // the pack chosen for this service (see resolveBtaSelection)
+    private BtaResourcePacks.@Nullable Selection btaSelection; // the pack chosen for this service (see selectBtaResourcePack)
     private boolean btaSelectionResolved;
     private @Nullable Map<Path, BtaRegistry> btaRegistries; // loaded once (resource pack selection and placeholder pack)
     private @Nullable String preloadedBtaPackId; // the id of the pack inside a preloaded resource pack
+    private Predicate<BmMap> listedMapFilter = map -> true; // see listedMapConfigs
+    private final Set<String> unlistedMaps = new HashSet<>();
+    private boolean webAppSettingsWritten;
     private final Map<String, World> worlds;
     private final Map<String, BmMap> maps;
     private final Map<String, Storage> storages;
@@ -115,20 +118,58 @@ public class BlueMapService implements Closeable {
             }
 
             // update settings.json
+            Map<String, MapConfig> listedMapConfigs = listedMapConfigs(); // BlueMap for BTA
             if (!config.getWebappConfig().isUpdateSettingsFile()) {
                 webFilesManager.loadSettings();
                 webFilesManager.addFrom(config.getWebappConfig());
-                webFilesManager.addFrom(config.getMapConfigs());
+                webFilesManager.addFrom(listedMapConfigs);
             } else {
                 webFilesManager.setFrom(config.getWebappConfig());
-                webFilesManager.setFrom(config.getMapConfigs());
+                webFilesManager.setFrom(listedMapConfigs);
             }
             webFilesManager.setPlayerUpdateInterval(config.getPluginConfig().getPlayerUpdateInterval());
             webFilesManager.setBtaPackLoaded(!isBtaPackMissing());
             webFilesManager.saveSettings();
+            webAppSettingsWritten = true;
 
         } catch (IOException ex) {
             throw new ConfigurationException("Failed to update web-app files!", ex);
+        }
+    }
+
+    /**
+     * BlueMap for BTA: decides which loaded maps the web app lists (the plugin sets it from plugin.conf's
+     * {@code list-maps}); maps that aren't loaded are listed. Default: all.
+     */
+    public synchronized void setListedMapFilter(Predicate<BmMap> filter) {
+        this.listedMapFilter = filter;
+    }
+
+    /** BlueMap for BTA: the maps for the web app's map list, see {@link #setListedMapFilter}. */
+    private synchronized Map<String, MapConfig> listedMapConfigs() {
+        unlistedMaps.clear();
+        Map<String, MapConfig> listed = new LinkedHashMap<>();
+        config.getMapConfigs().forEach((id, mapConfig) -> {
+            BmMap map = maps.get(id);
+            if (map != null && !listedMapFilter.test(map)) unlistedMaps.add(id);
+            else listed.put(id, mapConfig);
+        });
+        return listed;
+    }
+
+    /**
+     * BlueMap for BTA: writes the web app's settings again once a map left out of its map list is to be listed; open
+     * pages show it after a reload.
+     */
+    public synchronized void updateListedMaps() throws ConfigurationException {
+        if (!webAppSettingsWritten) return;
+        for (String id : unlistedMaps) {
+            BmMap map = maps.get(id);
+            if (map != null && listedMapFilter.test(map)) {
+                Logger.global.logInfo("The map '" + id + "' is now listed in the web app (open map pages show it after a reload).");
+                createOrUpdateWebApp(false);
+                return;
+            }
         }
     }
 

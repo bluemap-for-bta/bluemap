@@ -72,6 +72,16 @@ public class PluginState {
         // BlueMap for BTA: the season and the resource pack (its id, "none": placeholders) the map was rendered with
         private @Nullable String btaColorContext = null;
         private @Nullable String btaPackId = null;
+        // BlueMap for BTA: a player has been in the map's dimension (plugin.conf list-maps: visited)
+        private boolean btaVisited = false;
+
+        public boolean isBtaVisited() {
+            return btaVisited;
+        }
+
+        public void setBtaVisited(boolean btaVisited) {
+            this.btaVisited = btaVisited;
+        }
 
         public @Nullable String getBtaPackId() {
             return btaPackId;
