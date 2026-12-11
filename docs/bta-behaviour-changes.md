@@ -86,7 +86,7 @@ Without the property nothing changes.
   30 s, too; at most 128 live (SSE) streams across all maps, further ones get `503` and the web app polls instead;
   at most 128 connections wait for a thread, beyond that they are closed with a warning in the log (once a minute).
   The log files (`core.conf` and `webserver.conf` `log.file`) roll over at 5 MB and keep 3 files, named
-  `<file>.0` (newest), `.1`, `.2`; an older plain `<file>` is no longer written and can be deleted.
+  `<file>.0` (newest), `.1`, `.2`.
 - **No source maps** in the bundled web app (`vite.config.js`): they were most of its size (about 5 MB).
 - **Player markers:** names rendered as text, not HTML; BTA chat colours shown (`Player.getNameColor`, validated
   `#rrggbb`); player heads retried a few times when the skin isn't there yet.
@@ -112,7 +112,9 @@ format, so the jars would only override it with files BlueMap may misread.
 On load, the client-exported pack (the best fit of the `bluemap-bta-resources-<hash>.zip` files, see
 [bta-resource-pack.md](bta-resource-pack.md)) is compared with the BTA maps' registries (`BtaExtractedPackCheck`): server blocks the
 pack doesn't cover (drawn as flat colours) and mods installed on both sides with different versions are logged as
-warnings (`java` and `fabricloader` ignored, client-only mods not compared).
+warnings (`java` and `fabricloader` ignored, client-only mods not compared). A pack whose `format` isn't
+`BtaResourcePacks.PACK_FORMAT` was made by another version of the client mod: it is not used (a warning asks for a new
+export).
 
 ## Missing resource pack notice
 

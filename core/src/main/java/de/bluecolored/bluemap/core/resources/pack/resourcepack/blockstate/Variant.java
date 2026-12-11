@@ -35,6 +35,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 @SuppressWarnings({"FieldMayBeFinal", "FieldCanBeLocal", "unused"})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -50,6 +53,7 @@ public class Variant {
 
     private transient boolean transformed;
     private transient MatrixM4f transformMatrix;
+    private transient volatile Map<Float, Variant> rotated; // BlueMap for BTA: see rotatedY
 
     public Variant(ResourcePath<Model> model) {
         this.model = model;
@@ -88,10 +92,10 @@ public class Variant {
      * a block only has a few rotations.
      */
     public Variant rotatedY(float angle) {
-        java.util.Map<Float, Variant> cache = rotated;
+        Map<Float, Variant> cache = rotated;
         if (cache == null) {
             synchronized (this) {
-                if (rotated == null) rotated = new java.util.concurrent.ConcurrentHashMap<>(4);
+                if (rotated == null) rotated = new ConcurrentHashMap<>(4);
                 cache = rotated;
             }
         }
@@ -107,8 +111,6 @@ public class Variant {
             return out;
         });
     }
-
-    private transient volatile java.util.Map<Float, Variant> rotated;
 
     @PostDeserialize
     private void init() {

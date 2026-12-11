@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Function;
 
 /**
- * BlueMap for BTA: the live worlds' colour seasons by dimension, provided by the server (which samples them on its
+ * The live worlds' colour seasons by dimension, provided by the server (which samples them on its
  * main thread). The plugin applies them to the maps' worlds and re-renders a map when its season changes. The server
  * mod installs the provider once at startup and it stays for the process, so the plugin's unload does not clear it.
  */

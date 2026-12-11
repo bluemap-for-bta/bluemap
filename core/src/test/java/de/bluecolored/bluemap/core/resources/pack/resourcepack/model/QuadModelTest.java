@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: the raw-face ("quads") model type. */
+/** The raw-face ("quads") model type. */
 public class QuadModelTest {
 
     private static Model parse(String json) {

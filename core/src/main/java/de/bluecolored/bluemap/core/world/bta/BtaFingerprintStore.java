@@ -75,9 +75,13 @@ final class BtaFingerprintStore {
         return regions.get(key(regionX, regionZ));
     }
 
-    /** Writes the region's entries to its file (atomically; failures are only logged). */
-    void save(int regionX, int regionZ, long[] entries) {
-        if (folder == null) return;
+    /**
+     * Writes the region's entries to its file (atomically; failures are only logged). Entries that were evicted from the
+     * cache meanwhile are not written: a newer array may have been loaded and saved since, and the stale one would
+     * overwrite it (the chunks it lacks are just read again).
+     */
+    synchronized void save(int regionX, int regionZ, long[] entries) {
+        if (folder == null || regions.getIfPresent(key(regionX, regionZ)) != entries) return;
         Path file = file(regionX, regionZ);
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         ByteBuffer buffer = ByteBuffer.allocate(CHUNKS * 8).order(ByteOrder.LITTLE_ENDIAN);

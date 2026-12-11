@@ -32,16 +32,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: neighbour rules (btaNeighbours.json) and the indexed variant lookup they rely on. */
+/** Neighbour rules (btaNeighbours.json) and the indexed variant lookup they rely on. */
 public class BtaNeighbourRulesTest {
 
     private static final Key FENCE = Key.parse("minecraft:block/fence");
@@ -60,39 +63,43 @@ public class BtaNeighbourRulesTest {
         return rules;
     }
 
-    @Test
-    public void codeFromNeighbourGroups(@TempDir Path dir) throws IOException {
-        BtaNeighbourRules rules = load(dir, """
+    /** A table for one position with two groups: entry 0 and 1 hold the models {@code first} and {@code first + 1}. */
+    private static String oneGroupRule(int first) {
+        ByteBuffer data = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+        data.putShort((short) first).putShort((short) (first + 1));
+        return """
                 {"minecraft:block/fence": {
-                  "positions": [[-1, 0, 0], [1, 0, 0]],
-                  "metaClasses": [0, 1],
-                  "groups": [{"minecraft:block/planks": 1, "minecraft:block/repeater": [0, 2]}, {"minecraft:block/fence": 1}]
+                  "positions": [[0, 1, 0]],
+                  "groups": [{"minecraft:block/planks": 1}],
+                  "tableClasses": [0], "groupCounts": [2], "table": {"bits": 16, "data": "%s"}
                 }}
-                """);
-        BtaNeighbourRules.Rule rule = rules.getRule(FENCE);
-        assertNotNull(rule);
+                """.formatted(Base64.getEncoder().encodeToString(data.array()));
+    }
 
-        Map<String, BlockState> world = new HashMap<>();
-        BtaNeighbourRules.Neighbours neighbours = (dx, dy, dz) ->
-                world.getOrDefault(dx + "," + dy + "," + dz, BlockState.AIR);
+    @Test
+    public void ruleWithoutTableOrThinFenceIsRejected(@TempDir Path dir) {
+        // the exporter always writes a table (or thinFence): there are no n= variants any more
+        assertThrows(IllegalArgumentException.class, () -> load(dir, """
+                {"minecraft:block/fence": {"positions": [[0, 1, 0]], "groups": [{}]}}
+                """));
+    }
 
-        assertEquals("0.0.0", rule.code(neighbours, state(FENCE, 0)));
-        world.put("-1,0,0", state(PLANKS, 7));
-        world.put("1,0,0", state(FENCE, 0));
-        assertEquals("1.1.1", rule.code(neighbours, state(FENCE, 1)));
-        // a group by meta; metas past the end of the array are group 0, so are metas past the end of metaClasses
-        world.put("-1,0,0", state(REPEATER, 1));
-        assertEquals("0.2.1", rule.code(neighbours, state(FENCE, 9)));
-        world.put("-1,0,0", state(REPEATER, 5));
-        assertEquals("0.0.1", rule.code(neighbours, state(FENCE, 0)));
+    @Test
+    public void tableBitsMustBe16Or32(@TempDir Path dir) {
+        assertThrows(IllegalArgumentException.class, () -> load(dir, """
+                {"minecraft:block/fence": {
+                  "positions": [[0, 1, 0]], "groups": [{}],
+                  "tableClasses": [0], "groupCounts": [2], "table": {"bits": 8, "data": "AAA="}
+                }}
+                """));
     }
 
     @Test
     public void tableGivesModelPerCombination(@TempDir Path dir) throws IOException {
         // 2 meta classes (5, 9) x 2 groups x 3 groups = 12 entries, entry i holds model 100 + i
-        java.nio.ByteBuffer data = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer data = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < 12; i++) data.putShort((short) (100 + i));
-        String table = java.util.Base64.getEncoder().encodeToString(data.array());
+        String table = Base64.getEncoder().encodeToString(data.array());
         BtaNeighbourRules rules = load(dir, """
                 {"minecraft:block/fence": {
                   "positions": [[-1, 0, 0], [1, 0, 0]],
@@ -122,9 +129,9 @@ public class BtaNeighbourRulesTest {
     public void clustersCompactTheTable(@TempDir Path dir) throws IOException {
         // positions 0 and 2 form one cluster (2 x 2 groups -> 2 classes: "either connects"), position 1 another
         // (3 groups -> 2 classes in meta class 5, 3 in meta class 9); entry i holds model 100 + i
-        java.nio.ByteBuffer data = java.nio.ByteBuffer.allocate(24).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer data = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < 12; i++) data.putShort((short) (100 + i));
-        String table = java.util.Base64.getEncoder().encodeToString(data.array());
+        String table = Base64.getEncoder().encodeToString(data.array());
         BtaNeighbourRules rules = load(dir, """
                 {"minecraft:block/fence": {
                   "positions": [[-1, 0, 0], [0, 1, 0], [1, 0, 0]],
@@ -203,23 +210,23 @@ public class BtaNeighbourRulesTest {
 
     @Test
     public void firstPackWins(@TempDir Path dir) throws IOException {
-        BtaNeighbourRules rules = load(dir, "{\"minecraft:block/fence\": {\"positions\": [[0, 1, 0]], \"groups\": [{}]}}");
+        BtaNeighbourRules rules = load(dir, oneGroupRule(10));
         Path other = dir.resolve("other.json");
-        Files.writeString(other, "{\"minecraft:block/fence\": {\"positions\": [[0, -1, 0], [1, 0, 0]], \"groups\": [{}, {}]}}");
+        Files.writeString(other, oneGroupRule(20));
         rules.load(other);
-        assertEquals("0.0", rules.getRule(FENCE).code((dx, dy, dz) -> BlockState.AIR, state(FENCE, 0)));
+        assertEquals("10", rules.getRule(FENCE).resolve((dx, dy, dz) -> BlockState.AIR, state(FENCE, 0)).getProperties().get("m"));
     }
 
     @Test
     public void manySinglePropertyVariantsAreFoundByValue() {
         StringBuilder json = new StringBuilder("{\"\": {\"model\": \"test:block/fallback\"}");
-        for (int i = 0; i < 40; i++) json.append(", \"n=0.").append(i).append("\": {\"model\": \"test:block/m").append(i).append("\"}");
-        json.append(", \"n=0.3\": {\"model\": \"test:block/duplicate\"}}");
+        for (int i = 0; i < 40; i++) json.append(", \"m=").append(i).append("\": {\"model\": \"test:block/m").append(i).append("\"}");
+        json.append(", \"m=3\": {\"model\": \"test:block/duplicate\"}}");
         Variants variants = ResourcesGson.INSTANCE.fromJson(json.toString(), Variants.class);
 
-        assertEquals("test:block/m3", model(variants, new BlockState(FENCE, Map.of("n", "0.3"))));
-        assertEquals("test:block/m39", model(variants, new BlockState(FENCE, Map.of("n", "0.39"))));
-        assertEquals("test:block/fallback", model(variants, new BlockState(FENCE, Map.of("n", "9.9"))));
+        assertEquals("test:block/m3", model(variants, new BlockState(FENCE, Map.of("m", "3"))));
+        assertEquals("test:block/m39", model(variants, new BlockState(FENCE, Map.of("m", "39"))));
+        assertEquals("test:block/fallback", model(variants, new BlockState(FENCE, Map.of("m", "-1"))));
         assertEquals("test:block/fallback", model(variants, new BlockState(FENCE, Map.of("meta", "0"))));
     }
 

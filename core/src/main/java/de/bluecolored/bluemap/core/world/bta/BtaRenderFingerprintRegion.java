@@ -44,12 +44,15 @@ import java.util.function.IntSupplier;
 class BtaRenderFingerprintRegion implements Region<Chunk> {
 
     private final Region<Chunk> delegate;
+    private final Region<Chunk> fingerprintSource; // the same region, loading chunks with their fingerprints
     private final BtaFingerprintStore store;
     private final int regionX, regionZ;
     private final IntSupplier season;
 
-    BtaRenderFingerprintRegion(Region<Chunk> delegate, BtaFingerprintStore store, int regionX, int regionZ, IntSupplier season) {
+    BtaRenderFingerprintRegion(Region<Chunk> delegate, Region<Chunk> fingerprintSource, BtaFingerprintStore store,
+                               int regionX, int regionZ, IntSupplier season) {
         this.delegate = delegate;
+        this.fingerprintSource = fingerprintSource;
         this.store = store;
         this.regionX = regionX;
         this.regionZ = regionZ;
@@ -101,7 +104,7 @@ class BtaRenderFingerprintRegion implements Region<Chunk> {
         // changed instead of failing the whole region's update
         Chunk chunk;
         try {
-            chunk = delegate.loadChunk(x, z);
+            chunk = fingerprintSource.loadChunk(x, z);
         } catch (IOException ex) {
             return timestamp;
         }

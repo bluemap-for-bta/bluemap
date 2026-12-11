@@ -34,6 +34,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
+/**
+ * Loads chunks of BTA's chunk format. Only chunk version 3 exists in the BTA versions this supports.
+ */
 @RequiredArgsConstructor
 public class BtaChunkLoader implements ChunkLoader<Chunk> {
 
@@ -41,6 +44,8 @@ public class BtaChunkLoader implements ChunkLoader<Chunk> {
 
     private final BtaRegistry registry;
     private final BtaDimensionType dimensionType;
+    /** Whether loaded chunks carry their {@link BtaChunk#getRenderFingerprint() render fingerprint}. */
+    private final boolean withRenderFingerprint;
 
     @Override
     public Chunk load(byte[] data, int offset, int length, Compression compression) throws IOException {
@@ -56,7 +61,7 @@ public class BtaChunkLoader implements ChunkLoader<Chunk> {
         if (version != SUPPORTED_CHUNK_VERSION)
             throw new IOException("Unsupported BTA chunk version " + version + " (expected " + SUPPORTED_CHUNK_VERSION + ")");
 
-        return new BtaChunk(registry, dimensionType, level);
+        return new BtaChunk(registry, dimensionType, level, withRenderFingerprint);
     }
 
     @Override

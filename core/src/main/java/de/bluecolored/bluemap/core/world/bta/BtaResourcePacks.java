@@ -34,17 +34,20 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * BlueMap for BTA: finds the client-exported resource packs in a data folder and picks the one to load. The client
+ * Finds the client-exported resource packs in a data folder and picks the one to load. The client
  * mod names its packs {@code bluemap-bta-resources-<hash>.zip} (the hash identifies the mods, textures and settings
  * it was made with), so a folder can hold several: an older one, or one from a client with other mods. The best fit
  * for the server's blocks and mods wins (see {@link BtaExtractedPackCheck.Result#BEST_FIRST}), then the newest.
- * {@code bta-extracted.zip}, the name used before, still counts.
  */
 public final class BtaResourcePacks {
 
     public static final String PREFIX = "bluemap-bta-resources-";
     public static final String SUFFIX = ".zip";
-    public static final String LEGACY_NAME = "bta-extracted.zip";
+    /**
+     * The format number the server's pack reading needs (the {@code format} in the pack's info file). Must match
+     * bluemap-bta's {@code PackExporter.FORMAT}; packs with another number are not used.
+     */
+    public static final int PACK_FORMAT = 45;
 
     private BtaResourcePacks() {}
 
@@ -54,7 +57,7 @@ public final class BtaResourcePacks {
     }
 
     public static boolean isPackName(String name) {
-        return name.equals(LEGACY_NAME) || name.startsWith(PREFIX) && name.endsWith(SUFFIX);
+        return name.startsWith(PREFIX) && name.endsWith(SUFFIX);
     }
 
     /** All client-exported packs in the folder, newest first. */
@@ -76,23 +79,29 @@ public final class BtaResourcePacks {
     public record Selection(Path pack, BtaExtractedPackCheck.Result result, List<Path> unused) {}
 
     /**
-     * Picks the pack to load: the best fit for the registries, then the newest. Null if there is none. Without
-     * registries (no BTA maps), the newest.
+     * Picks the pack to load: the best fit for the registries, then the newest. Null if there is none. Packs that
+     * can't be used (unreadable, or exported with another {@link #PACK_FORMAT}) are never picked; each is reported as
+     * a warning and counts as unused.
      */
     public static @Nullable Selection select(Path folder, Collection<BtaRegistry> registries) {
         List<Path> packs = find(folder); // newest first, so the stable sort keeps the newest of equal fits first
-        if (packs.isEmpty()) return null;
         Map<Path, BtaExtractedPackCheck.Result> results = new LinkedHashMap<>();
+        List<Path> usable = new ArrayList<>(), unusable = new ArrayList<>();
         for (Path pack : packs) {
-            results.put(pack, registries.isEmpty()
-                    ? new BtaExtractedPackCheck.Result(List.of(), true, 0, 0)
-                    : BtaExtractedPackCheck.evaluate(pack, registries));
+            BtaExtractedPackCheck.Result result = BtaExtractedPackCheck.evaluate(pack, registries);
+            results.put(pack, result);
+            if (result.readable()) {
+                usable.add(pack);
+            } else {
+                unusable.add(pack);
+                for (String warning : result.warnings()) Logger.global.logWarning(warning);
+            }
         }
-        List<Path> ranked = new ArrayList<>(packs);
-        ranked.sort(Comparator.comparing(results::get, BtaExtractedPackCheck.Result.BEST_FIRST));
-        Path best = ranked.get(0);
-        List<Path> unused = new ArrayList<>(packs);
-        unused.remove(best);
+        if (usable.isEmpty()) return null;
+        usable.sort(Comparator.comparing(results::get, BtaExtractedPackCheck.Result.BEST_FIRST));
+        Path best = usable.remove(0);
+        List<Path> unused = new ArrayList<>(usable);
+        unused.addAll(unusable);
         return new Selection(best, results.get(best), unused);
     }
 

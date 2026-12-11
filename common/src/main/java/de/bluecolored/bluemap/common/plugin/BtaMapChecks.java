@@ -46,7 +46,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * BlueMap for BTA: what the plugin does for BTA maps besides rendering them. It gives each BTA map's world its live
+ * What the plugin does for BTA maps besides rendering them. It gives each BTA map's world its live
  * colour season and re-renders when the season or the resource pack a map was drawn with changed, finds the regions
  * players are in (see {@link RenderFocus}), and pauses the background checks while nobody is online. Created by the
  * plugin on load, one instance per load.

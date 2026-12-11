@@ -39,12 +39,20 @@ public class BtaCompound {
 
     private final Map<String, Object> values;
 
-    BtaCompound(Map<String, Object> values) {
-        this.values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
+    private BtaCompound(Map<String, Object> values) {
+        this.values = Collections.unmodifiableMap(values);
     }
 
-    /** A compound with these values (nested compounds as BtaCompound, lists as List); for tests. */
+    /**
+     * A compound with a copy of these values (nested compounds as BtaCompound, lists as List). Production compounds
+     * come from {@link BtaNbtReader}; this is for building test data.
+     */
     public static BtaCompound of(Map<String, Object> values) {
+        return new BtaCompound(new LinkedHashMap<>(values));
+    }
+
+    /** A compound that takes over the map, which the caller must not use any more (the reader's fresh maps). */
+    static BtaCompound adopt(Map<String, Object> values) {
         return new BtaCompound(values);
     }
 

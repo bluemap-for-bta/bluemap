@@ -23,6 +23,7 @@
  */
 package de.bluecolored.bluemap.core.resources.pack.resourcepack.model;
 
+import com.google.gson.annotations.SerializedName;
 import de.bluecolored.bluemap.core.resources.pack.ResourcePool;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
@@ -33,7 +34,7 @@ import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * BlueMap for BTA: a raw face of a model, given by its four corners instead of an axis-aligned box.
+ * A raw face of a model, given by its four corners instead of an axis-aligned box.
  * <p>
  * BTA's block renderers draw arbitrary quads (tilted torches, sloped rails, offset plants), which the box-based
  * {@link Element}s can't express exactly. The client mod records those quads and stores them in a model's
@@ -57,19 +58,18 @@ public class Quad {
     private @Nullable Direction cullface;
     private int tintindex = -1;
     private int light = 0;
-    /** BlueMap for BTA: colour multiplied onto the texture ({@code #rrggbb}, e.g. sign text), or null for white. */
+    /** Colour multiplied onto the texture ({@code #rrggbb}, e.g. sign text), or null for white. */
     private @Nullable String color;
     private transient float colorR = 1, colorG = 1, colorB = 1;
     /**
-     * BlueMap for BTA: coloured from this colour map ({@code minecraft:colormap/<colorizer>/...}) at the fixed
+     * Coloured from this colour map ({@code minecraft:colormap/<colorizer>/...}) at the fixed
      * {@code climate} (temperature, humidity; default 1.0, 0.7) in the world's current season, e.g. a held grass item.
      */
     private @Nullable String colorizer;
     private float @Nullable [] climate;
-    // BlueMap for BTA: a see-through preview of a block at this offset (model space, blocks): drawn only while that
-    // space is empty
+    // A see-through preview of a block at this offset (model space, blocks): drawn only while that space is empty
     // (named explicitly: the models' Gson maps field names to snake_case)
-    @com.google.gson.annotations.SerializedName("hideIfOccupied")
+    @SerializedName("hideIfOccupied")
     private int @Nullable [] hideIfOccupied;
 
     /** Unit normal (right-hand rule over the first three corners); computed by {@link #optimize}. */

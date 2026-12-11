@@ -151,6 +151,7 @@ public class TextFormat {
     }
 
     public static Component toComponent(Object object) {
+        // BlueMap for BTA: Java 17 backport (if-chain instead of pattern switch)
         if (object instanceof ComponentLike cl) return cl.asComponent();
         if (object == null) return Component.text("null");
         return Component.text(object.toString());

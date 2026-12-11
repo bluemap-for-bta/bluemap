@@ -84,6 +84,7 @@ public class MapListCommand {
         RenderTask task = plugin.getRenderManager().getCurrentRenderTask();
         if (task instanceof MapRenderTask mapTask && mapTask.getMap().equals(map)) {
             icon = ICON_IN_PROGRESS;
+            // BlueMap for BTA: Java 17 backport (if-chain instead of pattern switch)
             String format;
             if (task instanceof MapUpdateTask) format = "is currently being updated: %";
             else if (task instanceof WorldRegionUpdateTask) format = "is currently being updated: %";

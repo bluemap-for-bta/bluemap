@@ -26,6 +26,7 @@ package de.bluecolored.bluemap.core.world.block;
 
 import de.bluecolored.bluemap.core.world.*;
 import de.bluecolored.bluemap.core.world.biome.Biome;
+import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
@@ -96,7 +97,7 @@ public class Block implements BlockAccess {
     }
 
     @Override
-    public de.bluecolored.bluemap.core.world.bta.nbt.@Nullable BtaCompound getBtaTileEntity() {
+    public @Nullable BtaCompound getBtaTileEntity() {
         return getChunk().getBtaTileEntity(x, y, z);
     }
 

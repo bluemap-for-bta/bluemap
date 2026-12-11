@@ -34,7 +34,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** BlueMap for BTA: partial corner shading (occlusionStrength in blockProperties.json). */
+/** Partial corner shading (occlusionStrength in blockProperties.json). */
 public class BtaOcclusionStrengthTest {
 
     @Test

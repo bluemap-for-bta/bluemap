@@ -33,7 +33,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlueMap for BTA: file logs roll over and keep a fixed number of files; a % in the path is literal. */
+/** File logs roll over and keep a fixed number of files; a % in the path is literal. */
 public class FileLoggerRollingTest {
 
     @Test

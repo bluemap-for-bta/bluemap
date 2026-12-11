@@ -33,10 +33,7 @@ import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Varian
 import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.math.Color;
 import de.bluecolored.bluemap.core.world.BlockState;
-import de.bluecolored.bluemap.core.world.block.Block;
-import de.bluecolored.bluemap.core.world.block.BlockAccess;
 import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
-import de.bluecolored.bluemap.core.world.block.ExtendedBlock;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 
 import java.util.ArrayList;
@@ -83,10 +80,10 @@ public class BlockStateModelRenderer {
     }
 
     /** BlueMap for BTA: true if the block is in a world of a retro type (see {@link ResourcePack#getBtaRetroState}). */
-    private static boolean isBtaRetro(BlockNeighborhood block) {
-        BlockAccess access = block;
-        while (access instanceof ExtendedBlock extended) access = extended.getBlockAccess();
-        return access instanceof Block b && b.getWorld() instanceof BtaWorld world && world.getColorSeason().retro();
+    private boolean isBtaRetro(BlockNeighborhood block) {
+        if (!resourcePack.hasBtaRetroStates()) return false;
+        BtaWorld world = BtaWorld.of(block);
+        return world != null && world.getColorSeason().retro();
     }
 
     private final Color variantColor = new Color();

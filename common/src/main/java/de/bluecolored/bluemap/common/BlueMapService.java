@@ -29,6 +29,7 @@ import de.bluecolored.bluemap.common.config.MapConfig;
 import de.bluecolored.bluemap.common.config.storage.StorageConfig;
 import de.bluecolored.bluemap.common.debug.StateDumper;
 import de.bluecolored.bluemap.common.plugin.BtaPackChange;
+import de.bluecolored.bluemap.common.plugin.BtaPackSetup;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.map.BmMap;
@@ -467,7 +468,7 @@ public class BlueMapService implements Closeable {
 
     /** BlueMap for BTA: true if there are BTA maps and they are drawn with the generated placeholder colours. */
     public boolean isBtaPackMissing() {
-        return hasBtaMaps() && BtaPackChange.NO_PACK.equals(getBtaPackId());
+        return hasBtaMaps() && BtaPackChange.PLACEHOLDER_PACK_ID.equals(getBtaPackId());
     }
 
     /**
@@ -491,14 +492,7 @@ public class BlueMapService implements Closeable {
     }
 
     private void logBtaPackMissing() {
-        Logger.global.logWarning("""
-                No BTA resource pack found: blocks show as placeholder colours until the server has its block pack.
-                The pack comes from your own BTA client, so the map looks exactly like your game, content mods included. To add it:
-                  1. In BTA: install the BlueMap for BTA Exporter mod and the server's content mods, start the game,
-                     and wait on the title screen until the export is done.
-                  2. Copy the new bluemap-bta-resources-<hash>.zip from the game's bluemap-bta folder into this server's
-                     bluemap-bta folder.
-                  3. On the server: run /bluemap reload. The map then redraws itself with the real blocks.""".stripIndent());
+        Logger.global.logWarning(BtaPackSetup.consoleWarning());
     }
 
     /** The registries of all BTA maps, by registry file; files that fail to load are skipped (the map reports it). */

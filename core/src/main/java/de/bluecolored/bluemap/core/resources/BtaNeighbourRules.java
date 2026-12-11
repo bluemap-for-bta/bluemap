@@ -34,28 +34,31 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * BlueMap for BTA: blocks whose look depends on their neighbours ({@code btaNeighbours.json}, written by the client
+ * Blocks whose look depends on their neighbours ({@code btaNeighbours.json}, written by the client
  * export). BTA keeps no connection state in the world, so the state used to pick the model is made up from the
  * neighbours: for each position the rule names, the neighbour's group (0 for anything not listed, e.g. air), plus
- * the block's own meta class, give the variant {@code n=<class>.<group>.<group>...}.
+ * the block's own meta class, give the model's index in the rule's table (variant {@code m=<model>}).
  * <pre>
  * "minecraft:block/fence_planks_oak": {
  *   "positions": [[-1, 0, 0], [0, 0, -1], ...],
  *   "metaClasses": [0, 0, 1, ...],           (optional, by meta; missing: class 0)
  *   "groups": [{"minecraft:block/planks_oak": 1, "some:block": [0, 1, 1]}, ...]  (per position; an array is by meta)
- *   "thinFence": true                          (optional, see below)
- *   "tableClasses": [0, 3], "groupCounts": [2, 3, ...], "table": {"bits": 16, "data": "<base64>"}  (optional)
+ *   "thinFence": true                          (instead of a table, see below)
+ *   "tableClasses": [0, 3], "groupCounts": [2, 3, ...], "table": {"bits": 16, "data": "<base64>"}  (not for thinFence)
  * }
  * </pre>
- * With {@code "table"}, the variant is {@code m=<model>} instead: the table holds the model for every combination,
- * as unsigned little-endian values ({@code bits} 16 or 32), at {@code classIndex * combinations + combination}, where
+ * The table holds the model for every combination, as unsigned little-endian values ({@code bits} 16 or 32), at {@code classIndex * combinations + combination}, where
  * {@code classIndex} is the meta class's place in {@code tableClasses}, {@code combinations} the product of
  * {@code groupCounts}, and {@code combination} the groups in mixed radix (first position least significant). A state
  * the table can't resolve (unknown class, group out of range) gets {@code m=-1}, so the blockstate's fallback applies.
@@ -135,14 +138,10 @@ public class BtaNeighbourRules {
         private final int @Nullable [] metaClasses;
         private final Map<Key, Group>[] groups;
         private final Map<String, BlockState> states = new ConcurrentHashMap<>();
-        /** Table mode (see the class comment), else null. */
+        /** The models of the combinations (see the class comment); null for thin fences. */
         private final @Nullable ModelTable modelTable;
         /** Thin fences: the position index of each side (north, east, south, west), else null. */
         private final int @Nullable [] thinFenceSides;
-
-        Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups, boolean thinFence) {
-            this(positions, metaClasses, groups, thinFence, null);
-        }
 
         Rule(int[][] positions, int @Nullable [] metaClasses, Map<Key, Group>[] groups, boolean thinFence,
              @Nullable ModelTable modelTable) {
@@ -163,7 +162,7 @@ public class BtaNeighbourRules {
             for (int d = 0; d < 4; d++) {
                 sides[d] = -1;
                 for (int i = 0; i < positions.length; i++) {
-                    if (java.util.Arrays.equals(positions[i], SIDES[d])) sides[d] = i;
+                    if (Arrays.equals(positions[i], SIDES[d])) sides[d] = i;
                 }
                 if (sides[d] < 0) return null;
             }
@@ -219,27 +218,10 @@ public class BtaNeighbourRules {
             });
         }
 
-        /** The variant code of the block with the neighbours it has ({@code <class>.<group>.<group>...}). */
-        public String code(Neighbours neighbours, BlockState state) {
-            int meta = meta(state);
-            int metaClass = metaClasses == null ? 0 : meta >= 0 && meta < metaClasses.length ? metaClasses[meta] : 0;
-            StringBuilder code = new StringBuilder(2 + positions.length * 2).append(metaClass);
-            for (int i = 0; i < positions.length; i++) {
-                int[] p = positions[i];
-                BlockState neighbour = neighbours.get(p[0], p[1], p[2]);
-                Group group = groups[i].get(neighbour.getId());
-                code.append('.').append(group == null ? 0 : group.get(meta(neighbour)));
-            }
-            return code.toString();
-        }
-
         BlockState resolve(Neighbours neighbours, BlockState state) {
             if (thinFenceSides != null) return resolveThinFence(neighbours, state);
-            if (modelTable != null) {
-                int model = modelTable.model(this, neighbours, state);
-                return modelTable.states.computeIfAbsent(model, m -> new BlockState(state.getId(), Map.of("m", Integer.toString(m))));
-            }
-            return states.computeIfAbsent(code(neighbours, state), code -> new BlockState(state.getId(), Map.of("n", code)));
+            int model = modelTable.model(this, neighbours, state);
+            return modelTable.states.computeIfAbsent(model, m -> new BlockState(state.getId(), Map.of("m", Integer.toString(m))));
         }
 
         @SuppressWarnings("unchecked")
@@ -269,7 +251,8 @@ public class BtaNeighbourRules {
                 groups[i] = map;
             }
             boolean thinFence = json.has("thinFence") && json.get("thinFence").getAsBoolean();
-            ModelTable modelTable = json.has("table") ? ModelTable.parse(json) : null;
+            if (!thinFence && !json.has("table")) throw new IllegalArgumentException("rule has neither a table nor thinFence");
+            ModelTable modelTable = thinFence ? null : ModelTable.parse(json);
             return new Rule(positions, metaClasses, groups, thinFence, modelTable);
         }
 
@@ -349,8 +332,9 @@ public class BtaNeighbourRules {
                 int[] groupCounts = ints(json.getAsJsonArray("groupCounts"));
                 JsonObject table = json.getAsJsonObject("table");
                 int bits = table.has("bits") ? table.get("bits").getAsInt() : 16;
-                java.nio.ByteBuffer data = java.nio.ByteBuffer.wrap(java.util.Base64.getDecoder().decode(table.get("data").getAsString()))
-                        .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                if (bits != 16 && bits != 32) throw new IllegalArgumentException("table bits must be 16 or 32, not " + bits);
+                ByteBuffer data = ByteBuffer.wrap(Base64.getDecoder().decode(table.get("data").getAsString()))
+                        .order(ByteOrder.LITTLE_ENDIAN);
                 int[] models = new int[data.remaining() / (bits == 32 ? 4 : 2)];
                 for (int i = 0; i < models.length; i++) models[i] = bits == 32 ? data.getInt() : Short.toUnsignedInt(data.getShort());
                 if (!json.has("clusters")) return new ModelTable(tableClasses, groupCounts, models);

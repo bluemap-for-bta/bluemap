@@ -483,6 +483,7 @@ public class BlueMapConfigManager implements BlueMapConfiguration {
         return info != null ? info.getMaxY() : DEFAULT_BTA_MAX_Y;
     }
 
+    /** The dimension in the world's registry file; {@link BtaRegistry#load} reuses the parsed file while it is unchanged. */
     private static BtaRegistry.@Nullable DimensionInfo btaDimension(Path worldFolder, Key dimension) {
         try {
             return BtaRegistry.load(BtaRegistry.resolvePath(worldFolder, null)).getDimension(dimension);

@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: raw-face quad fields survive the models' Gson (which maps field names to snake_case). */
+/** Raw-face quad fields survive the models' Gson (which maps field names to snake_case). */
 class BtaQuadFieldsTest {
 
     @Test

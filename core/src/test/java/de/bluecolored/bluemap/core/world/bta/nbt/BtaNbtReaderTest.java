@@ -158,6 +158,48 @@ public class BtaNbtReaderTest {
     }
 
     @Test
+    public void testNestedListsAreChargedAgainstTheBudget() throws IOException {
+        // 100 empty compounds are only 100 bytes of input but real objects: the budget counts what is built
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        DataOutputStream d = start(out);
+        name(d, 9, "compounds"); d.writeByte(10); d.writeInt(100);
+        for (int i = 0; i < 100; i++) d.writeByte(0);
+        d.writeByte(0);
+        byte[] bytes = out.toByteArray();
+
+        assertEquals(100, BtaNbtReader.read(new ByteArrayInputStream(bytes), 100 * 128).getCompoundList("compounds").size());
+        IOException e = assertThrows(IOException.class, () -> BtaNbtReader.read(new ByteArrayInputStream(bytes), 100 * 32));
+        assertTrue(e.getMessage().contains("allowed size"), e.getMessage());
+    }
+
+    @Test
+    public void testArraysAreChargedBeforeTheyAreAllocated() throws IOException {
+        // the claimed length alone exceeds the budget: no bytes follow, so reading them would only fail at the end
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        DataOutputStream d = start(out);
+        name(d, 13, "longs"); d.writeInt(1 << 20);
+        IOException e = assertThrows(IOException.class, () -> BtaNbtReader.read(new ByteArrayInputStream(out.toByteArray()), 1 << 20));
+        assertTrue(e.getMessage().contains("allowed size"), e.getMessage());
+    }
+
+    @Test
+    public void testDefaultBudgetFitsALargeButRealChunk() throws IOException {
+        // sixteen full sections: raw block ids, meta and both light arrays (about 0.2 MB each)
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        DataOutputStream d = start(out);
+        name(d, 9, "Sections"); d.writeByte(10); d.writeInt(16);
+        for (int i = 0; i < 16; i++) {
+            name(d, 11, "Blocks"); d.writeInt(4096); d.write(new byte[8192]);
+            name(d, 7, "Data"); d.writeInt(4096); d.write(new byte[4096]);
+            name(d, 7, "SkyLight"); d.writeInt(2048); d.write(new byte[2048]);
+            name(d, 7, "BlockLight"); d.writeInt(2048); d.write(new byte[2048]);
+            d.writeByte(0);
+        }
+        d.writeByte(0);
+        assertEquals(16, parse(out).getCompoundList("Sections").size());
+    }
+
+    @Test
     public void testRealChunk() throws IOException {
         BtaCompound root;
         try (InputStream in = getClass().getResourceAsStream("/bta/chunk_r0_0_first.nbt")) {

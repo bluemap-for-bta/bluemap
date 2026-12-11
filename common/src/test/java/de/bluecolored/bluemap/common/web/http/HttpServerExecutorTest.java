@@ -31,7 +31,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** BlueMap for BTA: the connection executor rejects instead of queueing without limit. */
+/** The connection executor rejects instead of queueing without limit. */
 public class HttpServerExecutorTest {
 
     @Test

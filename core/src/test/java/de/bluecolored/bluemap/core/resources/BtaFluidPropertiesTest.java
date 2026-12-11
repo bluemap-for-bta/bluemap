@@ -34,7 +34,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: fluid groups in blockProperties.json and fluid levels from block metadata. */
+/** Fluid groups in blockProperties.json and fluid levels from block metadata. */
 public class BtaFluidPropertiesTest {
 
     @Test

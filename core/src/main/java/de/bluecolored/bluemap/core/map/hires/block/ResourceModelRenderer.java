@@ -33,6 +33,7 @@ import de.bluecolored.bluemap.core.map.hires.RenderSettings;
 import de.bluecolored.bluemap.core.map.hires.TileModel;
 import de.bluecolored.bluemap.core.map.hires.TileModelView;
 import de.bluecolored.bluemap.core.map.hires.block.color.BlockColorCalculator;
+import de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator;
 import de.bluecolored.bluemap.core.resources.ResourcePath;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
@@ -54,6 +55,8 @@ import de.bluecolored.bluemap.core.world.block.BlockNeighborhood;
 import de.bluecolored.bluemap.core.world.block.ExtendedBlock;
 import lombok.Getter;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -75,10 +78,11 @@ public class ResourceModelRenderer implements BlockRenderer {
     private final VectorM2f[] uvs = new VectorM2f[4];
     private final Color tintColor = new Color();
     // BlueMap for BTA: per-quad colour maps (see Quad.getColorizer)
-    private final java.util.Map<String, de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator> colorizerCalculators = new java.util.HashMap<>();
+    private final Map<String, BtaColorizerCalculator> colorizerCalculators = new HashMap<>();
     private final Color colorizerColor = new Color();
     private final ResourcePack resourcePack;
     private final Color mapColor = new Color();
+    private final VectorM3f occupiedOffset = new VectorM3f(0, 0, 0); // BlueMap for BTA: see buildModelQuadResource
 
     private BlockNeighborhood block;
     private Variant variant;
@@ -198,8 +202,6 @@ public class ResourceModelRenderer implements BlockRenderer {
      * from the neighbour it faces, cave removal, cullface, tint, emission, AO and map colour), but with explicit
      * corners and UVs.
      */
-    private final VectorM3f occupiedOffset = new VectorM3f(0, 0, 0);
-
     private void buildModelQuadResource(Quad quad, TileModelView blockModel) {
         // BlueMap for BTA: a preview of a block to place (e.g. a multiblock's missing part) only shows where nothing is
         int[] occupied = quad.getHideIfOccupied();
@@ -282,7 +284,7 @@ public class ResourceModelRenderer implements BlockRenderer {
             // BlueMap for BTA: a fixed-climate colour in the current season (held grass, leaves, ...)
             float[] climate = quad.getClimate();
             colorizerCalculators.computeIfAbsent(quad.getColorizer(),
-                    name -> new de.bluecolored.bluemap.core.map.hires.block.color.BtaColorizerCalculator(resourcePack, name, null))
+                    name -> new BtaColorizerCalculator(resourcePack, name, null))
                     .getColorAt(block, climate != null && climate.length == 2 ? climate[0] : 1.0, climate != null && climate.length == 2 ? climate[1] : 0.7, colorizerColor);
             tileModel.setColor(face1, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());
             tileModel.setColor(face2, colorizerColor.r * quad.getColorR(), colorizerColor.g * quad.getColorG(), colorizerColor.b * quad.getColorB());

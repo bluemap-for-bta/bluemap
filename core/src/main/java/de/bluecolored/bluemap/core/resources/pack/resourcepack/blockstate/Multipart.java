@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 @SuppressWarnings("FieldMayBeFinal")
 @AllArgsConstructor
@@ -50,8 +51,19 @@ import java.util.function.Consumer;
 @JsonAdapter(Multipart.Adapter.class)
 public class Multipart {
 
+    private static final int[] NONE = new int[0]; // BlueMap for BTA
+    private static final int INDEX_MIN_PARTS = 32; // BlueMap for BTA
+
     @Getter
     private VariantSet[] parts = new VariantSet[0];
+    private transient volatile Index index; // BlueMap for BTA: see Index
+
+    /**
+     * BlueMap for BTA: the parts by the value of one property, so a block with many parts (a flower jar has one per
+     * plant, a statue hundreds of armour pieces) only tests those that can match: the property whose largest set of
+     * candidates is smallest. Built on first use; blocks with few parts keep the plain loop.
+     */
+    private record Index(String key, Map<String, int[]> byValue, int[] always) {}
 
     public void forEach(Consumer<Variant> consumer) {
         for (VariantSet part : parts) {
@@ -81,17 +93,6 @@ public class Multipart {
         }
     }
 
-    /**
-     * BlueMap for BTA: the parts by the value of one property, so a block with many parts (a flower jar has one per
-     * plant, a statue hundreds of armour pieces) only tests those that can match: the property whose largest set of
-     * candidates is smallest. Built on first use; blocks with few parts keep the plain loop.
-     */
-    private record Index(String key, Map<String, int[]> byValue, int[] always) {}
-
-    private static final int[] NONE = new int[0];
-    private static final int INDEX_MIN_PARTS = 32;
-    private transient volatile Index index;
-
     private Index index() {
         Index index = this.index;
         if (index != null) return index;
@@ -117,7 +118,7 @@ public class Multipart {
                     best = cost;
                     Map<String, int[]> byValue = new HashMap<>();
                     e.getValue().forEach((v, l) -> byValue.put(v, l.stream().mapToInt(Integer::intValue).toArray()));
-                    int[] always = java.util.stream.IntStream.range(0, parts.length).filter(i -> !listed.contains(i)).toArray();
+                    int[] always = IntStream.range(0, parts.length).filter(i -> !listed.contains(i)).toArray();
                     index = new Index(e.getKey(), byValue, always);
                 }
             }

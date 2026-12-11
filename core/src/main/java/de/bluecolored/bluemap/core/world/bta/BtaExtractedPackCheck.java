@@ -28,8 +28,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
@@ -37,7 +36,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * BlueMap for BTA: checks whether a client-exported pack ({@code bluemap-bta-resources-<hash>.zip}) fits the server's blocks and
+ * Checks whether a client-exported pack ({@code bluemap-bta-resources-<hash>.zip}) fits the server's blocks and
  * mods. Blocks the pack doesn't cover fall back to flat placeholder colours; a mod present on both sides with a
  * different version may draw its blocks differently than the pack shows.
  */
@@ -48,6 +47,8 @@ public final class BtaExtractedPackCheck {
     /** Not content: the JVM and the mod loader can differ without changing any block. */
     private static final Set<String> IGNORED_MODS = Set.of("java", "fabricloader");
     private static final int EXAMPLES = 5;
+    /** The most the pack's info file may take when read; real ones are a few hundred KB (the lists of blocks). */
+    static final long MAX_INFO_BYTES = 8L << 20;
 
     private BtaExtractedPackCheck() {}
 
@@ -65,19 +66,18 @@ public final class BtaExtractedPackCheck {
 
     }
 
-    /** Returns human-readable warnings (empty if the pack fits all registries). */
-    public static List<String> check(Path pack, Collection<BtaRegistry> registries) {
-        return evaluate(pack, registries).warnings();
-    }
-
     public static Result evaluate(Path pack, Collection<BtaRegistry> registries) {
         JsonObject info;
         try (ZipFile zip = new ZipFile(pack.toFile())) {
             ZipEntry entry = zip.getEntry(INFO_FILE);
             if (entry == null) return new Result(List.of(pack.getFileName() + " has no " + INFO_FILE +
                     "; it can't be checked against this server."), false, 0, 0);
-            try (Reader reader = new InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8)) {
-                info = JsonParser.parseReader(reader).getAsJsonObject();
+            try (InputStream in = zip.getInputStream(entry)) {
+                // read one byte more than allowed: a longer file is cut off there, which makes it unreadable
+                byte[] bytes = in.readNBytes((int) MAX_INFO_BYTES + 1);
+                if (bytes.length > MAX_INFO_BYTES)
+                    throw new IOException(INFO_FILE + " is larger than " + (MAX_INFO_BYTES >> 20) + " MB");
+                info = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
             }
         } catch (IOException | RuntimeException ex) {
             return new Result(List.of("Failed to read " + INFO_FILE + " from " + pack.getFileName() + ": " + ex), false, 0, 0);
@@ -90,25 +90,27 @@ public final class BtaExtractedPackCheck {
     }
 
     private static Result evaluate(Path pack, JsonObject info, Collection<BtaRegistry> registries) {
+        int format = info.has("format") ? info.get("format").getAsInt() : -1;
+        if (format != BtaResourcePacks.PACK_FORMAT) {
+            return new Result(List.of(pack.getFileName() + " was exported by another version of the client mod (format " +
+                    (format < 0 ? "unknown" : format) + ", this server needs " + BtaResourcePacks.PACK_FORMAT +
+                    "): export it again."), false, 0, 0);
+        }
+
         List<String> warnings = new ArrayList<>();
         Map<String, String> packMods = mods(info);
 
         Set<String> covered = new HashSet<>();
-        if (info.has("exportedBlocks")) info.getAsJsonArray("exportedBlocks").forEach(e -> covered.add(e.getAsString()));
-        if (info.has("skippedBlocks")) info.getAsJsonArray("skippedBlocks").forEach(e -> covered.add(e.getAsString()));
-        if (!info.has("exportedBlocks")) {
-            warnings.add(pack.getFileName() + " was made by an older version of the client mod; export it again.");
-        }
+        info.getAsJsonArray("exportedBlocks").forEach(e -> covered.add(e.getAsString()));
+        info.getAsJsonArray("skippedBlocks").forEach(e -> covered.add(e.getAsString()));
 
         Set<String> missing = new TreeSet<>();
         Map<String, String> versionDiffs = new TreeMap<>();
         for (BtaRegistry registry : registries) {
-            if (info.has("exportedBlocks")) {
-                for (BtaRegistry.BlockInfo block : registry.getBlocks()) {
-                    if (block.getId() == 0) continue; // air
-                    String key = block.getKey().getFormatted();
-                    if (!covered.contains(key)) missing.add(key);
-                }
+            for (BtaRegistry.BlockInfo block : registry.getBlocks()) {
+                if (block.getId() == 0) continue; // air
+                String key = block.getKey().getFormatted();
+                if (!covered.contains(key)) missing.add(key);
             }
             registry.getMods().forEach((id, serverVersion) -> {
                 if (IGNORED_MODS.contains(id)) return;
@@ -132,18 +134,12 @@ public final class BtaExtractedPackCheck {
         return new Result(warnings, true, missing.size(), versionDiffs.size());
     }
 
-    /** {@code "mods": [{"id": ..., "version": ...}]}, or the exporter's first format {@code ["id version", ...]}. */
+    /** {@code "mods": [{"id": ..., "version": ...}]} */
     private static Map<String, String> mods(JsonObject info) {
         Map<String, String> mods = new HashMap<>();
-        if (!info.has("mods")) return mods;
         for (JsonElement element : info.getAsJsonArray("mods")) {
-            if (element.isJsonObject()) {
-                JsonObject mod = element.getAsJsonObject();
-                mods.put(mod.get("id").getAsString(), mod.get("version").getAsString());
-            } else {
-                String[] parts = element.getAsString().split(" ", 2);
-                if (parts.length == 2) mods.put(parts[0], parts[1]);
-            }
+            JsonObject mod = element.getAsJsonObject();
+            mods.put(mod.get("id").getAsString(), mod.get("version").getAsString());
         }
         return mods;
     }

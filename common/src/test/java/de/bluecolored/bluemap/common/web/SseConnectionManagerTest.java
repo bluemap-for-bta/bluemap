@@ -30,7 +30,7 @@ import java.util.concurrent.Semaphore;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlueMap for BTA: live streams are capped, across all maps. */
+/** Live streams are capped, across all maps. */
 public class SseConnectionManagerTest {
 
     @Test

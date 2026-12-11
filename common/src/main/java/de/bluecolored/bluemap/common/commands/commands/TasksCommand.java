@@ -51,7 +51,7 @@ public class TasksCommand {
     public Component taskList() {
         Map<RenderTask, Long> completedTasks = plugin.getRenderManager().getCompletedTasks();
         List<RenderTask> scheduledTasks = plugin.getRenderManager().getScheduledRenderTasks();
-        RenderTask currentTask = scheduledTasks.isEmpty() ? null : scheduledTasks.remove(0);
+        RenderTask currentTask = scheduledTasks.isEmpty() ? null : scheduledTasks.remove(0); // BlueMap for BTA: Java 17 backport (List.removeFirst is Java 21)
 
         List<Component> tasks = new LinkedList<>();
 

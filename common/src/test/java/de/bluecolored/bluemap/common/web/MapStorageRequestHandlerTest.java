@@ -34,7 +34,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: ETags only for items up to the buffer cap, larger ones are streamed. */
+/** ETags only for items up to the buffer cap, larger ones are streamed. */
 public class MapStorageRequestHandlerTest {
 
     private static HttpRequest request(String ifNoneMatch) {

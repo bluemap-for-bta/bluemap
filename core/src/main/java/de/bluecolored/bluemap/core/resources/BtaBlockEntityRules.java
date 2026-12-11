@@ -23,13 +23,16 @@
  */
 package de.bluecolored.bluemap.core.resources;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.bluecolored.bluemap.core.resources.adapter.ResourcesGson;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.Model;
+import de.bluecolored.bluemap.core.util.Caches;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.math.MatrixM4f;
 import de.bluecolored.bluemap.core.world.BlockState;
@@ -43,9 +46,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
- * BlueMap for BTA: blocks whose look depends on their tile entity's saved data ({@code btaBlockEntities.json},
+ * Blocks whose look depends on their tile entity's saved data ({@code btaBlockEntities.json},
  * written by the client export). For each field a rule names, the saved value becomes a block state property, which
  * the block's (multipart) blockstate picks its models by. Values the export didn't record, and blocks without saved
  * data, get the field's default.
@@ -91,7 +96,7 @@ public class BtaBlockEntityRules {
      * A saved field; {@code paths}: one path, or several ({@code "A+B"} in the file) whose values are joined with
      * {@code /} (e.g. a block id and its data); a later part that is missing counts as 0.
      */
-    record Field(String property, String[][] paths, String defaultValue, Set<String> values) {
+    record Field(String property, FieldPath[] paths, String defaultValue, Set<String> values) {
 
         @Nullable String read(BtaCompound tileEntity) {
             String first = Rule.value(tileEntity, paths[0]);
@@ -118,7 +123,7 @@ public class BtaBlockEntityRules {
     }
 
     /** Adds the models the block's saved data attaches (see {@link Attachment}, {@link TextAttachment}). */
-    public void addAttachments(BlockAccess block, BlockState resolvedState, ResourcePack pack, java.util.function.Consumer<Variant> out) {
+    public void addAttachments(BlockAccess block, BlockState resolvedState, ResourcePack pack, Consumer<Variant> out) {
         if (rules.isEmpty()) return;
         Rule rule = rules.get(resolvedState.getId());
         if (rule == null || (rule.attachments.length == 0 && rule.texts.length == 0 && rule.pixels.length == 0)) return;
@@ -151,7 +156,7 @@ public class BtaBlockEntityRules {
         modelJson.add("textures", new JsonObject());
         modelJson.addProperty("ambientocclusion", false);
         modelJson.add("quads", quads);
-        Model model = de.bluecolored.bluemap.core.resources.adapter.ResourcesGson.INSTANCE.fromJson(modelJson, Model.class);
+        Model model = ResourcesGson.INSTANCE.fromJson(modelJson, Model.class);
         model.optimize(pack.getTextures());
         model.applyParent(pack.getModels());
         model.calculateProperties(pack.getTextures());
@@ -168,7 +173,7 @@ public class BtaBlockEntityRules {
      * {@code colors[<its damage>]}, else nothing. Surfaces by the value at {@code switchPath} (the flag's mirroring).
      */
     static final class PixelsAttachment {
-        final String[] path, paletteList, switchPath;
+        final FieldPath path, paletteList, switchPath;
         final String slotKey, idKey, damageKey, switchDefault;
         final int width, height, bits, paletteItem;
         final int[] colors;
@@ -176,8 +181,8 @@ public class BtaBlockEntityRules {
         final Map<String, List<double[][]>> surfaces;
         // one model per distinct value; few repeat, so the cache is small and forgets what isn't drawn for a while
         // (thousands of distinct signs or flags would otherwise hold a model each)
-        private final com.github.benmanes.caffeine.cache.Cache<String, Variant> cache =
-                de.bluecolored.bluemap.core.util.Caches.with().maximumSize(256).expireAfterAccess(2, java.util.concurrent.TimeUnit.MINUTES).build();
+        private final Cache<String, Variant> cache =
+                Caches.with().maximumSize(256).expireAfterAccess(2, TimeUnit.MINUTES).build();
 
         PixelsAttachment(JsonObject json) {
             path = splitPath(json.get("path").getAsString());
@@ -213,13 +218,13 @@ public class BtaBlockEntityRules {
         }
 
         @Nullable Variant variant(BtaCompound tileEntity, BlockState state, ResourcePack pack) {
-            Object raw = tileEntity.get(path[path.length - 1]);
+            Object raw = tileEntity.get(path.last());
             if (!(raw instanceof byte[] packed)) return null;
             int perByte = 8 / bits, mask = (1 << bits) - 1;
             if (packed.length * perByte < width * height) return null;
             int[] palette = new int[1 << bits];
             Arrays.fill(palette, -1);
-            for (BtaCompound item : tileEntity.getCompoundList(paletteList[0])) {
+            for (BtaCompound item : tileEntity.getCompoundList(paletteList.first())) {
                 int slot = item.getInt(slotKey, -1);
                 if (slot < 0 || slot + 1 >= palette.length) continue;
                 if (item.getInt(idKey, -1) != paletteItem) continue;
@@ -233,7 +238,7 @@ public class BtaBlockEntityRules {
             if (faces == null) faces = surfaces.get(surfaceKey = switchValue);
             if (faces == null) return null;
             // the whole pattern is part of the key: a hash alone could give two different flags the same picture
-            String key = surfaceKey + "|" + Arrays.toString(palette) + "|" + java.util.Base64.getEncoder().encodeToString(packed);
+            String key = surfaceKey + "|" + Arrays.toString(palette) + "|" + Base64.getEncoder().encodeToString(packed);
             Variant cached = cache.getIfPresent(key);
             if (cached != null) return cached;
             int[] pixels = new int[width * height];
@@ -290,7 +295,7 @@ public class BtaBlockEntityRules {
             }
         }
 
-        /** Tests: the quads for the first surface of the default switch value. */
+        /** The quads for the first surface of the default switch value; package-private for the tests. */
         void addFaceForTest(JsonArray quads, int[] pixels, int[] palette) {
             addFace(quads, surfaces.get(switchDefault).get(0), pixels, palette);
         }
@@ -329,17 +334,17 @@ public class BtaBlockEntityRules {
      */
     static final class TextAttachment {
         final String[] lines;
-        final String[] colorPath, glowPath;
+        final FieldPath colorPath, glowPath;
         final int[] colors, glowColors;
         final boolean glowOutline;
         final List<Map<String, Set<String>>> whens;
         final List<double[][]> lineMaps;
         // one model per distinct value; few repeat, so the cache is small and forgets what isn't drawn for a while
         // (thousands of distinct signs or flags would otherwise hold a model each)
-        private final com.github.benmanes.caffeine.cache.Cache<String, Variant> cache =
-                de.bluecolored.bluemap.core.util.Caches.with().maximumSize(256).expireAfterAccess(2, java.util.concurrent.TimeUnit.MINUTES).build();
+        private final Cache<String, Variant> cache =
+                Caches.with().maximumSize(256).expireAfterAccess(2, TimeUnit.MINUTES).build();
 
-        TextAttachment(String[] lines, String[] colorPath, String[] glowPath, int[] colors, int[] glowColors, boolean glowOutline,
+        TextAttachment(String[] lines, FieldPath colorPath, FieldPath glowPath, int[] colors, int[] glowColors, boolean glowOutline,
                        List<Map<String, Set<String>>> whens, List<double[][]> lineMaps) {
             this.glowOutline = glowOutline;
             this.lines = lines;
@@ -472,13 +477,13 @@ public class BtaBlockEntityRules {
      * either). {@code matrix}: 4x4, row-major, block units.
      */
     static final class Attachment {
-        final String[] path, variantPath;
+        final FieldPath path, variantPath;
         final Map<String, ResourcePath<Model>> models;
         final List<Map<String, Set<String>>> whens;
         final List<MatrixM4f> matrices;
         private final Map<String, Variant> variants = new ConcurrentHashMap<>();
 
-        Attachment(String[] path, String @Nullable [] variantPath, Map<String, ResourcePath<Model>> models,
+        Attachment(FieldPath path, @Nullable FieldPath variantPath, Map<String, ResourcePath<Model>> models,
                    List<Map<String, Set<String>>> whens, List<MatrixM4f> matrices) {
             this.path = path;
             this.variantPath = variantPath;
@@ -547,8 +552,44 @@ public class BtaBlockEntityRules {
         }
     }
 
-    static String[] splitPath(String path) {
-        return path.split("\\.(?![^\\[]*\\])");
+    static FieldPath splitPath(String path) {
+        return new FieldPath(path.split("\\.(?![^\\[]*\\])"));
+    }
+
+    /**
+     * A parsed path into saved data: its segments, either a plain key or {@code List[Name=Value]} (see the class
+     * comment). Parsed once when the rules load, as {@link Rule#value} runs for every block with a rule.
+     */
+    static final class FieldPath {
+        private record Segment(String key, @Nullable String selectName, @Nullable String selectValue) {}
+
+        private final String[] raw;
+        private final Segment[] segments;
+
+        FieldPath(String[] raw) {
+            this.raw = raw;
+            this.segments = new Segment[raw.length];
+            for (int i = 0; i < raw.length; i++) {
+                String segment = raw[i];
+                int bracket = segment.indexOf('[');
+                if (bracket < 0) {
+                    segments[i] = new Segment(segment, null, null);
+                    continue;
+                }
+                String[] select = segment.substring(bracket + 1, segment.length() - 1).split("=", 2);
+                segments[i] = new Segment(segment.substring(0, bracket), select[0], select.length == 2 ? select[1] : null);
+            }
+        }
+
+        /** The first segment as written. */
+        String first() {
+            return raw[0];
+        }
+
+        /** The last segment as written. */
+        String last() {
+            return raw[raw.length - 1];
+        }
     }
 
     public static final class Rule {
@@ -557,7 +598,10 @@ public class BtaBlockEntityRules {
         private final Attachment[] attachments;
         private final TextAttachment[] texts;
         private final PixelsAttachment[] pixels;
-        private final Map<String, BlockState> states = new ConcurrentHashMap<>();
+        private final Map<ResolvedKey, BlockState> states = new ConcurrentHashMap<>();
+
+        /** The state the rule was applied to and the values picked for its fields. */
+        private record ResolvedKey(BlockState state, List<String> values) {}
 
         Rule(Field[] fields, Attachment[] attachments, TextAttachment[] texts, PixelsAttachment[] pixels) {
             this.fields = fields;
@@ -567,14 +611,12 @@ public class BtaBlockEntityRules {
         }
 
         BlockState resolve(@Nullable BtaCompound tileEntity, BlockState state) {
-            StringBuilder key = new StringBuilder(state.toString());
             String[] values = new String[fields.length];
             for (int i = 0; i < fields.length; i++) {
                 String value = tileEntity == null ? null : fields[i].read(tileEntity);
                 values[i] = fields[i].pick(value);
-                key.append('|').append(values[i]);
             }
-            return states.computeIfAbsent(key.toString(), k -> {
+            return states.computeIfAbsent(new ResolvedKey(state, Arrays.asList(values)), k -> {
                 Map<String, String> properties = new HashMap<>(state.getProperties());
                 for (int i = 0; i < fields.length; i++) properties.put(fields[i].property(), values[i]);
                 return new BlockState(state.getId(), properties);
@@ -582,21 +624,18 @@ public class BtaBlockEntityRules {
         }
 
         /** The saved value at a path as text, or null. */
-        static @Nullable String value(BtaCompound compound, String[] path) {
+        static @Nullable String value(BtaCompound compound, FieldPath path) {
             Object current = compound;
-            for (String segment : path) {
+            for (FieldPath.Segment segment : path.segments) {
                 if (!(current instanceof BtaCompound c)) return null;
-                int bracket = segment.indexOf('[');
-                if (bracket < 0) {
-                    current = c.get(segment);
+                if (segment.selectName() == null) {
+                    current = c.get(segment.key());
                     continue;
                 }
-                String list = segment.substring(0, bracket);
-                String[] select = segment.substring(bracket + 1, segment.length() - 1).split("=", 2);
                 current = null;
-                for (BtaCompound element : c.getCompoundList(list)) {
-                    Object v = element.get(select[0]);
-                    if (v != null && select.length == 2 && select[1].equals(text(v))) {
+                for (BtaCompound element : c.getCompoundList(segment.key())) {
+                    Object v = element.get(segment.selectName());
+                    if (v != null && segment.selectValue() != null && segment.selectValue().equals(text(v))) {
                         current = element;
                         break;
                     }
@@ -620,7 +659,7 @@ public class BtaBlockEntityRules {
                 Set<String> values = new HashSet<>();
                 for (JsonElement v : f.getAsJsonArray("values")) values.add(v.getAsString());
                 String[] parts = f.get("path").getAsString().split("\\+");
-                String[][] paths = new String[parts.length][];
+                FieldPath[] paths = new FieldPath[parts.length];
                 for (int p = 0; p < parts.length; p++) paths[p] = splitPath(parts[p]);
                 fields.add(new Field(f.get("property").getAsString(), paths,
                         f.get("default").getAsString(), values));

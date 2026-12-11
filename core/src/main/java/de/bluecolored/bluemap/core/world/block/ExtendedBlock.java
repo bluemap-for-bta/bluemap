@@ -29,6 +29,7 @@ import de.bluecolored.bluemap.core.map.mask.Mask;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.world.*;
 import de.bluecolored.bluemap.core.world.biome.Biome;
+import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
@@ -121,7 +122,7 @@ public class ExtendedBlock implements BlockAccess {
     }
 
     @Override
-    public de.bluecolored.bluemap.core.world.bta.nbt.@Nullable BtaCompound getBtaTileEntity() {
+    public @Nullable BtaCompound getBtaTileEntity() {
         return blockAccess.getBtaTileEntity();
     }
 

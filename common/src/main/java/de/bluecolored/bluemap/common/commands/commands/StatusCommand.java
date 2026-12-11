@@ -27,6 +27,7 @@ package de.bluecolored.bluemap.common.commands.commands;
 import de.bluecolored.bluecommands.annotations.Command;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.commands.Permission;
+import de.bluecolored.bluemap.common.plugin.BtaPackSetup;
 import de.bluecolored.bluemap.common.plugin.Plugin;
 import de.bluecolored.bluemap.common.rendermanager.*;
 import de.bluecolored.bluemap.core.map.BmMap;
@@ -107,9 +108,9 @@ public class StatusCommand {
                             text("placeholder colours").color(HIGHLIGHT_COLOR)
                     ).color(INFO_COLOR),
                     details(BASE_COLOR, format(text("copy the % from a BTA client with the exporter mod to %, then run %"),
-                            text("bluemap-bta-resources-….zip").color(HIGHLIGHT_COLOR),
-                            text("bluemap-bta/").color(HIGHLIGHT_COLOR),
-                            command("/bluemap reload").color(HIGHLIGHT_COLOR)
+                            text(BtaPackSetup.PACK_FILE).color(HIGHLIGHT_COLOR),
+                            text(BtaPackSetup.FOLDER).color(HIGHLIGHT_COLOR),
+                            command(BtaPackSetup.RELOAD_COMMAND).color(HIGHLIGHT_COLOR)
                     ))
             );
         }
@@ -164,6 +165,7 @@ public class StatusCommand {
         private @Nullable Component activeTask() {
             if (currentTask == null) return null;
 
+            // BlueMap for BTA: Java 17 backport (if-chain instead of pattern switch)
             Component infoLine;
             if (currentTask instanceof MapUpdateTask t) infoLine = format("⛏ map % is currently being updated",
                     formatMap(t.getMap()).color(HIGHLIGHT_COLOR)

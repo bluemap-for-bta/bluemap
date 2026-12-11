@@ -33,7 +33,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: priority tasks pause the running task and run first. */
+/** Priority tasks pause the running task and run first. */
 public class RenderManagerPriorityTest {
 
     private static final class CountingTask implements RenderTask {
@@ -86,6 +86,63 @@ public class RenderManagerPriorityTest {
             manager.stop();
             manager.awaitShutdown();
         }
+    }
+
+    private static List<String> queue(RenderManager manager) {
+        return manager.getScheduledRenderTasks().stream().map(RenderTask::getDescription).toList();
+    }
+
+    /**
+     * A task that was removed and is queued again normally must not still count as a priority task: a later
+     * priority task goes right behind the running one, not behind it.
+     */
+    private static void assertQueuedAgainAsNormal(RenderManager manager, List<String> log, RenderTask removed) {
+        CountingTask other = new CountingTask("other", 1, log);
+        CountingTask live = new CountingTask("live", 1, log);
+        assertTrue(manager.scheduleRenderTask(removed));
+        assertTrue(manager.scheduleRenderTask(other));
+        assertTrue(manager.scheduleRenderTaskPriority(live));
+        assertEquals(List.of("running", "live", removed.getDescription(), "other"), queue(manager));
+    }
+
+    @Test
+    public void removeRenderTaskForgetsItsPriority() {
+        List<String> log = new CopyOnWriteArrayList<>();
+        RenderManager manager = new RenderManager();
+        CountingTask running = new CountingTask("running", 1, log), priority = new CountingTask("priority", 1, log);
+        manager.scheduleRenderTask(running);
+        assertTrue(manager.scheduleRenderTaskPriority(priority));
+        assertEquals(List.of("running", "priority"), queue(manager));
+
+        assertTrue(manager.removeRenderTask(priority));
+        assertEquals(List.of("running"), queue(manager));
+        assertQueuedAgainAsNormal(manager, log, priority);
+    }
+
+    @Test
+    public void removeRenderTasksIfForgetsTheirPriority() {
+        List<String> log = new CopyOnWriteArrayList<>();
+        RenderManager manager = new RenderManager();
+        CountingTask running = new CountingTask("running", 1, log), priority = new CountingTask("priority", 1, log);
+        manager.scheduleRenderTask(running);
+        manager.scheduleRenderTaskPriority(priority);
+
+        manager.removeRenderTasksIf(task -> task == priority);
+        assertEquals(List.of("running"), queue(manager));
+        assertQueuedAgainAsNormal(manager, log, priority);
+    }
+
+    @Test
+    public void removeAllRenderTasksForgetsPriorities() {
+        List<String> log = new CopyOnWriteArrayList<>();
+        RenderManager manager = new RenderManager();
+        CountingTask running = new CountingTask("running", 1, log), priority = new CountingTask("priority", 1, log);
+        manager.scheduleRenderTask(running);
+        manager.scheduleRenderTaskPriority(priority);
+
+        manager.removeAllRenderTasks(); // the running task stays queued (cancelled) until a worker finishes it
+        assertEquals(List.of("running"), queue(manager));
+        assertQueuedAgainAsNormal(manager, log, priority);
     }
 
     private static void awaitUntil(BooleanSupplier condition) throws InterruptedException {

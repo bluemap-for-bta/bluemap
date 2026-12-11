@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * BlueMap for BTA: what decides a world's colour maps, as BTA's {@code Colorizer} does.
+ * What decides a world's colour maps, as BTA's {@code Colorizer} does.
  *
  * @param season    the current season as a colour map file name (BTA's season id with '.' as '_', e.g.
  *                  {@code overworld_summer}), or null if the world has none

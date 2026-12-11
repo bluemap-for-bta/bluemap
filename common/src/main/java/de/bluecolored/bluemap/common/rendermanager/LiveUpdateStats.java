@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * BlueMap for BTA: how quickly changes reach the map, summed up in one log line every {@link #SUMMARY_INTERVAL_MINUTES}
+ * How quickly changes reach the map, summed up in one log line every {@link #SUMMARY_INTERVAL_MINUTES}
  * minutes in which something changed on the map or BTA saved chunks players changed (nothing while idle). Off unless
  * the admin turns on {@code live-update-stats} (core.conf); while off, every method returns at once. Fed by live
  * region updates, the render queue and (in the server mod) BTA's autosaves.

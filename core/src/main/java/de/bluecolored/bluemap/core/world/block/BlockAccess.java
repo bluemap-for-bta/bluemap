@@ -28,6 +28,7 @@ import de.bluecolored.bluemap.core.world.BlockEntity;
 import de.bluecolored.bluemap.core.world.BlockState;
 import de.bluecolored.bluemap.core.world.LightData;
 import de.bluecolored.bluemap.core.world.biome.Biome;
+import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,7 +49,7 @@ public interface BlockAccess {
     @Nullable BlockEntity getBlockEntity();
 
     /** BlueMap for BTA: the saved data of this block's tile entity, or null. */
-    default de.bluecolored.bluemap.core.world.bta.nbt.@Nullable BtaCompound getBtaTileEntity() { return null; }
+    default @Nullable BtaCompound getBtaTileEntity() { return null; }
 
     boolean hasOceanFloorY();
     int getOceanFloorY();

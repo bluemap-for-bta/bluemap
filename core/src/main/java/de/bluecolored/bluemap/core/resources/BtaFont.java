@@ -38,9 +38,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.stream.Collectors;
 
 /**
- * BlueMap for BTA: the game's font for text on the map ({@code btaFont.json}, written by the client export), and
+ * The game's font for text on the map ({@code btaFont.json}, written by the client export), and
  * BTA's text layout: {@code §} codes ({@code 0-9a-f} chat colours, {@code §<rrggbb>} colours, {@code l} bold,
  * {@code p} outline, {@code o} italic, {@code n} underline, {@code m} strikethrough, {@code r} reset, {@code +}/{@code -}
  * push/pop, {@code k} scrambled: frozen, the same line always scrambles the same way), advances, and the line width as
@@ -55,6 +57,8 @@ public class BtaFont {
 
     private static final Gson GSON = new Gson();
     private static final String CODES = "0123456789abcdefklmnopr+-";
+    /** How far after {@code §<} the closing {@code >} of a colour code may be. */
+    private static final int COLOR_CODE_REACH = 8;
 
     private final List<Key> pages = new ArrayList<>();
     private @Nullable Key outlinePage;
@@ -62,6 +66,7 @@ public class BtaFont {
     private @Nullable Key white;
     private final int[] chatColors = new int[16];
     private final Map<Character, double[]> glyphs = new HashMap<>();
+    private char[] drawable = new char[0]; // the characters scrambled text can show, see load
     private boolean loaded;
 
     /** Loads the font unless one is loaded already (higher priority packs come first). */
@@ -83,6 +88,11 @@ public class BtaFont {
             for (int i = 0; i < g.length; i++) g[i] = a.get(i).getAsDouble();
             glyphs.put((char) Integer.parseInt(e.getKey()), g);
         }
+        // BTA picks scrambled characters from the first 32767 codes that have a glyph
+        drawable = glyphs.entrySet().stream()
+                .filter(e -> e.getValue().length >= 10 && e.getKey() < 32767)
+                .map(Map.Entry::getKey).sorted()
+                .map(String::valueOf).collect(Collectors.joining()).toCharArray();
         loaded = true;
     }
 
@@ -98,7 +108,7 @@ public class BtaFont {
         return all;
     }
 
-    /** A glyph quad: corners in font units (pen at 0), texture coordinates (0-16), page texture, colour, light. */
+    /** A glyph quad: corners in font units (pen at 0), texture coordinates (0-16), page texture, colour. */
     public record Glyph(double[] x, double[] y, double[] u, double[] v, Key page, int rgb, @Nullable Outline outline,
                         double @Nullable [] slant) {
 
@@ -118,6 +128,15 @@ public class BtaFont {
     /** A glyph's outline (BTA's {@code §p} / glowing sign text): quad, texture coordinates on {@code page}. */
     public record Outline(double[] x, double[] y, double[] u, double[] v, Key page) {}
 
+    /** The index of the {@code >} closing the {@code §<rrggbb>} code that starts at {@code start}, or -1 if it isn't one. */
+    private static int findColorEnd(String line, int start) {
+        int limit = Math.min(line.length(), start + 2 + COLOR_CODE_REACH);
+        for (int j = start + 2; j < limit; j++) {
+            if (line.charAt(j) == '>') return j;
+        }
+        return -1;
+    }
+
     /** BTA's width of a line ({@code ceil} of the advances, codes skipped, bold not counted). */
     public int width(String line) {
         double width = 0;
@@ -127,7 +146,7 @@ public class BtaFont {
             if (c == '§' && i + 1 < length) {
                 char next = line.charAt(i + 1);
                 if (next == '<') {
-                    int end = line.indexOf('>', i + 2);
+                    int end = findColorEnd(line, i);
                     if (end >= 0) {
                         i = end;
                         continue;
@@ -143,12 +162,15 @@ public class BtaFont {
         return (int) Math.ceil(width);
     }
 
-    /** Lays out a line from pen x {@code startX} (BTA's {@code renderStringInternal}); {@code baseRgb}: the text colour. */
-    public List<Glyph> layout(String line, double startX, int baseRgb) {
+    /** {@link #layout(String, double, int, boolean)} without an outline; a shorthand for the tests. */
+    List<Glyph> layout(String line, double startX, int baseRgb) {
         return layout(line, startX, baseRgb, false);
     }
 
-    /** As above; {@code baseOutline}: the line starts outlined (glowing sign text with Fancy text outlines). */
+    /**
+     * Lays out a line from pen x {@code startX} (BTA's {@code renderStringInternal}); {@code baseRgb}: the text colour,
+     * {@code baseOutline}: the line starts outlined (glowing sign text with Fancy text outlines).
+     */
     public List<Glyph> layout(String line, double startX, int baseRgb, boolean baseOutline) {
         List<Glyph> out = new ArrayList<>();
         double x = startX;
@@ -158,7 +180,7 @@ public class BtaFont {
         boolean[] stackBold = new boolean[16], stackOutline = new boolean[16], stackItalic = new boolean[16],
                 stackUnderline = new boolean[16], stackStrike = new boolean[16], stackObfuscated = new boolean[16];
         // scrambled text (§k) is frozen: the same line always scrambles the same way
-        java.util.Random random = new java.util.Random(line.hashCode());
+        Random random = new Random(line.hashCode());
         int stack = 0;
         int length = line.length();
         for (int i = 0; i < length; i++) {
@@ -166,13 +188,7 @@ public class BtaFont {
             if (c == '§' && i + 1 < length) {
                 char next = line.charAt(i + 1);
                 if (next == '<') {
-                    int end = -1;
-                    for (int j = i + 2; j < Math.min(length, i + 2 + Math.min(length - 2, 8)); j++) {
-                        if (line.charAt(j) == '>') {
-                            end = j;
-                            break;
-                        }
-                    }
+                    int end = findColorEnd(line, i);
                     if (end >= 0) {
                         try {
                             long value = Long.parseLong(line.substring(i + 2, end), 16);
@@ -226,7 +242,7 @@ public class BtaFont {
             if (obfuscated && c != ' ' && g.length >= 10) {
                 // BTA: a random character the font can draw, any width, in the place of this one (its width rounded up)
                 advance = Math.ceil(g[0]);
-                g = glyphs.get(obfuscatedChar(random));
+                g = glyphs.get(obfuscatedChar(random, c));
             }
             if (g.length >= 10 && (int) g[9] < pages.size()) {
                 // BTA's shader quad is twice the glyph, 1 unit more to the left/top and 2 to the right/bottom
@@ -255,17 +271,9 @@ public class BtaFont {
         return out;
     }
 
-    private char[] drawable;
-
-    /** A random character with a glyph (BTA picks from the first 32767 codes). */
-    private char obfuscatedChar(java.util.Random random) {
-        if (drawable == null) {
-            drawable = glyphs.entrySet().stream()
-                    .filter(e -> e.getValue().length >= 10 && e.getKey() < 32767)
-                    .map(Map.Entry::getKey).sorted()
-                    .map(String::valueOf).collect(java.util.stream.Collectors.joining()).toCharArray();
-        }
-        return drawable[random.nextInt(drawable.length)];
+    /** A random character with a glyph (BTA picks from the first 32767 codes); {@code fallback} if the font has none. */
+    private char obfuscatedChar(Random random, char fallback) {
+        return drawable.length == 0 ? fallback : drawable[random.nextInt(drawable.length)];
     }
 
     public @Nullable double[] glyph(char c) {

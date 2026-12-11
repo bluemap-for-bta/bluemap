@@ -29,6 +29,9 @@ import de.bluecolored.bluemap.core.world.LightData;
 import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * A chunk in BTA's format (chunk version 3): 16x16 columns split into 16-block-tall sections, each storing
  * 16-bit block ids, one metadata byte per block and sky/block light nibbles, all indexed {@code y*256 + z*16 + x}.
@@ -44,12 +47,12 @@ public class BtaChunk implements Chunk {
     private final @Nullable Section[] sections; // index = section y - minSectionY
     private final int minSectionY;
     private final int renderFingerprint;
-    // BlueMap for BTA colours: climate per column (index x * 16 + z, as BTA), null if missing
+    // Climate per column (index x * 16 + z, as BTA), null if missing
     private final double @Nullable [] temperature, humidity;
-    // BlueMap for BTA block entities: saved tile entity data by position (see BtaBlockEntityRules), null if none
-    private final java.util.@Nullable Map<Long, BtaCompound> tileEntities;
+    // Saved tile entity data by position (see BtaBlockEntityRules), null if none
+    private final @Nullable Map<Long, BtaCompound> tileEntities;
 
-    BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level) {
+    BtaChunk(BtaRegistry registry, BtaDimensionType dimensionType, BtaCompound level, boolean withRenderFingerprint) {
         this.registry = registry;
         this.dimensionType = dimensionType;
 
@@ -71,13 +74,13 @@ public class BtaChunk implements Chunk {
             sections[index] = section;
         }
         this.hasBlocks = anyBlocks;
-        this.renderFingerprint = BtaRenderFingerprint.of(level);
+        this.renderFingerprint = withRenderFingerprint ? BtaRenderFingerprint.of(level) : 0;
         this.temperature = climateOrNull(level.getDoubleArray("TemperatureMap"));
         this.humidity = climateOrNull(level.getDoubleArray("HumidityMap"));
-        java.util.Map<Long, BtaCompound> tileEntities = null;
+        Map<Long, BtaCompound> tileEntities = null;
         for (BtaCompound te : level.getCompoundList("TileEntities")) {
             if (!te.contains("x") || !te.contains("y") || !te.contains("z")) continue;
-            if (tileEntities == null) tileEntities = new java.util.HashMap<>();
+            if (tileEntities == null) tileEntities = new HashMap<>();
             tileEntities.put(position(te.getInt("x", 0), te.getInt("y", 0), te.getInt("z", 0)), te);
         }
         this.tileEntities = tileEntities;
@@ -113,7 +116,8 @@ public class BtaChunk implements Chunk {
     }
 
     /**
-     * See {@link BtaRenderFingerprint}.
+     * See {@link BtaRenderFingerprint}. Hashing every array of the chunk is costly and only the fingerprint listing
+     * needs it, so it is only computed for chunks loaded with {@code withRenderFingerprint} (0 otherwise).
      */
     public int getRenderFingerprint() {
         return renderFingerprint;
@@ -220,7 +224,7 @@ public class BtaChunk implements Chunk {
             int[] palette = null, raw = null;
             byte[] indices = null;
             if (blocks != null) {
-                java.util.Map<Integer, Integer> paletteIndex = new java.util.HashMap<>();
+                java.util.Map<Integer, Integer> paletteIndex = new HashMap<>();
                 indices = new byte[SECTION_SIZE];
                 for (int i = 0; i < SECTION_SIZE; i++) {
                     int state = (blocks[i] & 0xFFFF) << 8 | (data == null ? 0 : data[i] & 0xFF);
@@ -237,7 +241,7 @@ public class BtaChunk implements Chunk {
                 }
                 if (indices != null) {
                     palette = new int[paletteIndex.size()];
-                    for (java.util.Map.Entry<Integer, Integer> e : paletteIndex.entrySet()) palette[e.getValue()] = e.getKey();
+                    for (Map.Entry<Integer, Integer> e : paletteIndex.entrySet()) palette[e.getValue()] = e.getKey();
                     if (palette.length == 1 && palette[0] == 0) {
                         palette = null; // all air
                         indices = null;
@@ -254,7 +258,7 @@ public class BtaChunk implements Chunk {
         }
 
         /** The value every nibble of the array has (0 for a missing array), or -1 if they differ. */
-        private static int uniformNibble(byte @Nullable [] array) {
+        static int uniformNibble(byte @Nullable [] array) {
             if (array == null) return 0;
             byte first = array[0];
             if ((first & 0xF) != ((first >> 4) & 0xF)) return -1;

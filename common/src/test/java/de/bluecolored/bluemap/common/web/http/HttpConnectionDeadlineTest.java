@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** BlueMap for BTA: a client sending its request a byte at a time can't keep a connection thread forever. */
+/** A client sending its request a byte at a time can't keep a connection thread forever. */
 public class HttpConnectionDeadlineTest {
 
     @Test

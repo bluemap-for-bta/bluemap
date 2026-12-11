@@ -8,8 +8,8 @@ Packs using these additions only work with this fork.
 
 The server (and later the singleplayer host) looks for client-exported packs in BlueMap's data folder (`bluemap-bta/`
 on a BTA server): `bluemap-bta-resources-<hash>.zip`, the hash identifying the pack's content (all files but
-`bluemap-bta-extract.json`; from pack format 43 on, earlier the client setup it was made with), so the same blocks
-exported again keep the name (`bta-extracted.zip`, the earliest name, still counts). For that the export is made
+`bluemap-bta-extract.json`), so the same blocks
+exported again keep the name. For that the export is made
 repeatable: lists are written in a fixed order (blocks and jar plants by id), random rolls during a recording start
 from a fixed seed, and the client's tick counter (`Minecraft.ticksRan`) reads 0 while a look is recorded, so looks
 animated by it (colour cycles, e.g. the Aether's jebber orb) are recorded at their first frame. Looks animated by the
@@ -22,6 +22,13 @@ unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first
 2. The chosen client-exported pack
 3. `defaultBlockstates.zip`, `btaPlaceholders.zip` (flat map colours; the fallback for anything the export misses)
 4. `resourceExtensions.zip` (BlueMap's own)
+
+## Pack format
+
+The pack's `bluemap-bta-extract.json` has a `format` number, which must equal `BtaResourcePacks.PACK_FORMAT` (the
+exporter's `PackExporter.FORMAT`; both change together whenever the export output changes). A pack with another number
+is not used: the server logs "<pack> was exported by another version of the client mod (format X, this server
+needs Y): export it again". There is no support for earlier formats.
 
 ## Raw-face models (`quads`)
 
@@ -79,13 +86,9 @@ BTA saves no connection state: fences, panes, redstone wire, snowy grass, rope, 
 ask the world about their neighbours while drawing. The exporter finds out generically which neighbour positions a
 block's model reads (reads for lighting and for hiding faces don't count), sorts every block state into groups by
 the picture it produces at each of those positions (group 0: what an empty position looks like), and renders every
-combination. The blockstate gets one variant per combination, keyed by a made-up property `n`:
-
-```
-"n=<meta class>.<group>.<group>..."   (one group per position, in the rule's order)
-```
-
-`assets/<ns>/btaNeighbours.json` tells the renderer how to build that value from the real neighbours:
+combination. The renderer makes up a block state from the real neighbours (the block's own meta class and one group per
+position), and the blockstate has a variant per model (see the model tables below).
+`assets/<ns>/btaNeighbours.json` describes how:
 
 ```json
 {
@@ -105,7 +108,7 @@ combination. The blockstate gets one variant per combination, keyed by a made-up
 Packs higher in the order win per block. A variant the table can't produce falls back to the blockstate's `""`
 variant (the block alone). `BtaNeighbourRules`, `BlockStateModelRenderer.renderModel`.
 
-**Model tables** (pack format 43 on): one variant per combination gets big. Redstone wire has over a million
+**Model tables:** a variant per combination would get big. Redstone wire has over a million
 combinations, which took more than a gigabyte of server memory. The exporter therefore writes the model of every
 combination as a table in the rule, and the blockstate only gets one variant per model, keyed `m=<model index>`:
 
@@ -122,9 +125,9 @@ combination as a table in the rule, and the blockstate only gets one variant per
   positions' groups in mixed radix, the first position least significant.
 
 A state the table can't resolve (unknown meta class, group out of range) gets `m=-1`, which falls back to the `""`
-variant. Rules without a table still use `n=` variants, so older packs keep working.
+variant.
 
-**Compacted tables** (pack format 44 on): with `clusters`, the table is indexed by classes instead of groups. Each
+**Compacted tables:** with `clusters`, the table is indexed by classes instead of groups. Each
 cluster is a set of positions whose groups together only matter through a few classes:
 
 ```json
@@ -232,7 +235,7 @@ The server keeps each chunk's `TileEntities` (`BtaChunk.getBtaTileEntity`), and
 
 The block's blockstate is then a multipart one keyed by `meta` and these properties. A field that only adds to the
 look (a sign picture) is a part of its own; a field that changes it (a statue pose, a spawner mob) has a whole model
-per value. Each part is listed once (pack format 44 on): the facing is applied to all of a block's parts by meta
+per value. Each part is listed once: the facing is applied to all of a block's parts by meta
 (`btaYRotation`: angle to meta values), and a part that is the same for several looks lists all their meta values
 (no `meta` at all when it applies to every one):
 
@@ -246,7 +249,7 @@ per value. Each part is listed once (pack format 44 on): the facing is applied t
 }
 ```
 
-A value of an added field can also change the block's own model (pack format 45 on): a mod's block model may read
+A value of an added field can also change the block's own model: a mod's block model may read
 the tile entity (the Aether draws a jar's dirt as Aether dirt when the plant is an Aether plant). The base part then
 lists the values it applies to, and each other look of the block gets a part listing its values:
 
@@ -300,8 +303,7 @@ Packs higher in the order win per block. Changed tile entity data re-renders the
 In worlds of a retro type (BTA's `minecraft:overworld.retro`, the Aether's retro type), a block model can draw the
 old look: it asks `BlockModel.isRetro()`. BTA 8.0.1's own retro looks are blocks of their own (`leaves_oak_retro`,
 `grass_retro`), exported like any block; mods use `isRetro()` (the Aether's dungeon doors switch to retro textures).
-From pack format 45 on, the export answers `isRetro()` itself (no while
-drawing, whatever world the player is in), notes which blocks asked, and draws those again with yes. A block whose
+The export answers `isRetro()` itself (whatever world the player is in), notes which blocks asked, and draws those again with yes. A block whose
 retro look differs is written a second time as a block of its own, under its id + `.retro`
 (`aether:block/door_dungeon_bronze.retro`): blockstate, models, colours, properties, neighbour and tile entity rules, the same
 formats as any block. The neighbour tables of a retro block still name the neighbours by their own ids.
@@ -311,7 +313,7 @@ The server knows a world's type (`BtaColorSeason.retro`, sampled from the live w
 same properties, cached; a block without one stays as it is) before the neighbour and tile entity rules. A mod model
 that checks the world type in its own way, not through `isRetro()`, isn't covered. `BtaRetroStateTest`.
 
-The export also always draws Fancy leaves (pack format 45 on), whatever the player's Leaves Quality setting.
+The export always draws Fancy leaves, whatever the player's Leaves Quality setting.
 
 ## Font (`btaFont.json`)
 

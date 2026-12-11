@@ -57,6 +57,7 @@ public class RenderTaskAdapter implements TypeAdapter<RenderTask> {
 
     @Override
     public void write(RenderTask value, NBTWriter writer) throws IOException {
+        // BlueMap for BTA: Java 17 backport (if-chain instead of pattern switch)
         Objects.requireNonNull(value);
         if (value instanceof MapPurgeTask task) writeWith(task, mapPurgeTaskAdapter, writer);
         else if (value instanceof MapSaveTask task) writeWith(task, mapSaveTaskAdapter, writer);

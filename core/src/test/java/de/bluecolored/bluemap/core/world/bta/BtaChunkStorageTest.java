@@ -31,7 +31,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: compact chunk sections and the chunk fingerprint store. */
+/** Compact chunk sections and the chunk fingerprint store. */
 public class BtaChunkStorageTest {
 
     private static void assertSame(short[] blocks, byte[] data, BtaChunk.Section section) {
@@ -80,13 +80,7 @@ public class BtaChunkStorageTest {
     }
 
     private static int uniform(byte[] array) {
-        try {
-            var method = BtaChunk.Section.class.getDeclaredMethod("uniformNibble", byte[].class);
-            method.setAccessible(true);
-            return (int) method.invoke(null, (Object) array);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
+        return BtaChunk.Section.uniformNibble(array);
     }
 
     @Test

@@ -38,6 +38,10 @@ public class BlockNeighborhood extends ExtendedBlock {
 
     private int thisIndex = -1;
 
+    // BlueMap for BTA: for far reads (a multiple of DIAMETER away) that land on this block's own slot; shared, so the
+    // result of a far read is only valid until the next one
+    private ExtendedBlock far;
+
     public BlockNeighborhood(BlockAccess blockAccess, ResourcePack resourcePack, RenderSettings renderSettings, DimensionType dimensionType) {
         super(blockAccess, resourcePack, renderSettings, dimensionType);
 
@@ -62,9 +66,6 @@ public class BlockNeighborhood extends ExtendedBlock {
                 getZ() + dz
         );
     }
-
-    // BlueMap for BTA: for far reads (a multiple of DIAMETER away) that land on this block's own slot
-    private ExtendedBlock far;
 
     private ExtendedBlock getBlock(int x, int y, int z) {
         int i = index(x, y, z);

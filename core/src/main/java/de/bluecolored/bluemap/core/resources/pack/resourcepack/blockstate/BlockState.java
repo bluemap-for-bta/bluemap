@@ -24,10 +24,12 @@
  */
 package de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate;
 
+import com.google.gson.annotations.SerializedName;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.function.Consumer;
 
 @SuppressWarnings({"FieldMayBeFinal", "unused"})
@@ -40,8 +42,8 @@ public class BlockState {
      * BlueMap for BTA: a y rotation (degrees) by meta value, applied to every variant the block uses, e.g.
      * {@code {"22.5": "1|17|33", "45": "2|18|34"}}: a sign or statue's parts are then listed once, not once per facing.
      */
-    @com.google.gson.annotations.SerializedName("btaYRotation") // the resource Gson otherwise expects bta_y_rotation
-    private java.util.Map<String, String> btaYRotation = null;
+    @SerializedName("btaYRotation") // the resource Gson otherwise expects bta_y_rotation
+    private Map<String, String> btaYRotation = null;
     private transient float @Nullable [] yRotationByMeta;
 
     public BlockState(Variants variants){
@@ -82,7 +84,7 @@ public class BlockState {
         float[] byMeta = yRotationByMeta;
         if (byMeta == null) {
             byMeta = new float[256];
-            for (java.util.Map.Entry<String, String> e : btaYRotation.entrySet()) {
+            for (Map.Entry<String, String> e : btaYRotation.entrySet()) {
                 float angle;
                 try {
                     angle = Float.parseFloat(e.getKey());

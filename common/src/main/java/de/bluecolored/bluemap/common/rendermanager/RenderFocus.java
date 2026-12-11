@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * BlueMap for BTA: where players are, so full map updates render the regions around them first. The plugin sets
+ * Where players are, so full map updates render the regions around them first. The plugin sets
  * the provider while it is loaded; without one (CLI, nobody online), updates keep upstream's order.
  */
 public final class RenderFocus {

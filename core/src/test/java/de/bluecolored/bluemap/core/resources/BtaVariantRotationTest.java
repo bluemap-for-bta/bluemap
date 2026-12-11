@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * BlueMap for BTA: variant {@code y} rotations at any angle (signs and statues turn in 22.5 degree steps). The client
+ * Variant {@code y} rotations at any angle (signs and statues turn in 22.5 degree steps). The client
  * exporter assumes x' = x cos y - z sin y, z' = x sin y + z cos y around the block centre (clockwise seen from
  * above, as 90 degree steps in Minecraft).
  */

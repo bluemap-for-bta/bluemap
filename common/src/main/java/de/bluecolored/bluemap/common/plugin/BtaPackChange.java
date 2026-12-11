@@ -26,13 +26,13 @@ package de.bluecolored.bluemap.common.plugin;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * BlueMap for BTA: decides what to do when the client-exported resource pack a map was rendered with (stored in the
+ * Decides what to do when the client-exported resource pack a map was rendered with (stored in the
  * plugin state) differs from the one loaded now.
  */
 public final class BtaPackChange {
 
-    /** The pack id of the generated placeholder colours (no client-exported pack). */
-    public static final String NO_PACK = "none";
+    /** The pack id stored while the maps use the generated placeholder colours (no client-exported pack). */
+    public static final String PLACEHOLDER_PACK_ID = "none";
 
     public enum Action {
         /** Nothing to do. */
@@ -45,9 +45,9 @@ public final class BtaPackChange {
 
     private BtaPackChange() {}
 
-    /** The id stored for a pack: its file name, or {@link #NO_PACK}. */
+    /** The id stored for a pack: its file name, or {@link #PLACEHOLDER_PACK_ID}. */
     public static String packId(@Nullable String packFileName) {
-        return packFileName == null ? NO_PACK : packFileName;
+        return packFileName == null ? PLACEHOLDER_PACK_ID : packFileName;
     }
 
     public static Action decide(@Nullable String stored, String current) {

@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * BlueMap for BTA: colours a block like BTA's colorizer blocks ({@code blockColors.json} value
+ * Colours a block like BTA's colorizer blocks ({@code blockColors.json} value
  * {@code @bta:<colorizer>[/<noise>]}): the colour map of the world's current season (see {@link BtaColorSeason}),
  * looked up at the block column's saved temperature and humidity. No blending between columns (BTA doesn't).
  * <ul>
@@ -56,12 +56,14 @@ public class BtaColorizerCalculator implements BlockColorCalculator {
     private static final String WATER = "water";
     private static final String FALL = "overworld_fall";
     private static final Color FALLBACK = new Color().set(0xff52952f, true);
+    private static final ColorMap NONE = new ColorMap(new int[0]);
+
+    private static volatile @Nullable Noise noiseSource;
 
     private final ResourcePack resourcePack;
     private final String colorizer;
     private final @Nullable String noise;
     private final Map<BtaColorSeason, ColorMap> colorMaps = new ConcurrentHashMap<>();
-    private static final ColorMap NONE = new ColorMap(new int[0]);
 
     /** Parses {@code bta:<colorizer>[/<noise>]}. */
     public static BlockColorCalculatorFactory factory(String value) {
@@ -81,8 +83,7 @@ public class BtaColorizerCalculator implements BlockColorCalculator {
     @Override
     public Color getBlockColor(BlockAccess blockAccess, BlockState blockState, Color target) {
         Block block = unwrap(blockAccess);
-        BtaColorSeason season = block != null && block.getWorld() instanceof BtaWorld world ? world.getColorSeason() : null;
-        if (season == null) season = BtaColorSeason.of(Key.minecraft("overworld"));
+        BtaColorSeason season = season(blockAccess);
 
         if (colorizer.equals(WATER) && season.retro()) return target.set(0xFFFFFFFF, true); // BTA: no climate colour
 
@@ -123,14 +124,18 @@ public class BtaColorizerCalculator implements BlockColorCalculator {
      * grass and leaves this way: temperature 1.0, humidity 0.7, no noise).
      */
     public Color getColorAt(BlockAccess blockAccess, double temperature, double humidity, Color target) {
-        Block block = unwrap(blockAccess);
-        BtaColorSeason season = block != null && block.getWorld() instanceof BtaWorld world ? world.getColorSeason() : null;
-        if (season == null) season = BtaColorSeason.of(Key.minecraft("overworld"));
+        BtaColorSeason season = season(blockAccess);
         if (colorizer.equals(WATER) && season.retro()) return target.set(0xFFFFFFFF, true);
         ColorMap map = colorMap(season);
         if (map == null) return target.set(FALLBACK);
         map.getColor(temperature, humidity, FALLBACK, target);
         return target;
+    }
+
+    /** The block's world's current colour season; the overworld's default season without a BTA world. */
+    private static BtaColorSeason season(BlockAccess blockAccess) {
+        BtaWorld world = BtaWorld.of(blockAccess);
+        return world != null ? world.getColorSeason() : BtaColorSeason.of(Key.minecraft("overworld"));
     }
 
     @Nullable ColorMap colorMap(BtaColorSeason season) {
@@ -154,8 +159,6 @@ public class BtaColorizerCalculator implements BlockColorCalculator {
     public interface Noise {
         double getValue(double x, double y, double z);
     }
-
-    private static volatile @Nullable Noise noiseSource;
 
     /** Sets BTA's colour noise (null: no per-block offsets). */
     public static void setNoise(@Nullable Noise noise) {

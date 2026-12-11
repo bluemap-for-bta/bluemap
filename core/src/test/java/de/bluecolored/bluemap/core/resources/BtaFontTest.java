@@ -113,4 +113,30 @@ class BtaFontTest {
         assertEquals(6 + 6 + 4, a.get(2).x()[0], 1e-9);
     }
 
+    @Test
+    void widthAndLayoutAgreeOnWhatACodeIs(@TempDir Path dir) throws Exception {
+        BtaFont font = font(dir);
+        // a colour code without its closing '>' nearby isn't one: both draw the text (the glyphs that exist)
+        String farClose = "A§<123456789012>A";
+        assertEquals(font.width(farClose), (int) Math.ceil(layoutWidth(font.layout(farClose, 0, 0))));
+        assertEquals(11, font.width("§<ff>AA"), "a short colour code is skipped");
+        assertEquals(2, font.layout("§<ff00ff>AA", 0, 0).size());
+    }
+
+    private static double layoutWidth(List<BtaFont.Glyph> glyphs) {
+        BtaFont.Glyph last = glyphs.get(glyphs.size() - 1);
+        return last.x()[0] + 5.5; // the pen of the last 'A' plus its advance (its glyph starts at x0 = 0)
+    }
+
+    @Test
+    void scrambledTextWithoutDrawableGlyphsKeepsItsCharacters(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("btaFont.json");
+        // only a glyph far beyond BTA's 32767 scramble range: nothing to scramble with
+        Files.writeString(file, "{\"pages\": [\"bluemap-bta:block/te/font/0\"], \"chatColors\": [\"#000000\"], \"chars\": {" +
+                "\"40000\": [5, 0, 2.5, 0, 4, 1, 1.5, 4, 5, 0]}}");
+        BtaFont font = new BtaFont();
+        font.load(file);
+        assertEquals(1, font.layout("§k\u9c40", 0, 0).size());
+    }
+
 }

@@ -29,7 +29,12 @@ import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.util.Key;
 import de.bluecolored.bluemap.core.util.WatchService;
 import de.bluecolored.bluemap.core.world.*;
+import de.bluecolored.bluemap.core.world.block.Block;
+import de.bluecolored.bluemap.core.world.block.BlockAccess;
+import de.bluecolored.bluemap.core.world.block.ExtendedBlock;
 import de.bluecolored.bluemap.core.world.mca.ChunkGrid;
+import de.bluecolored.bluemap.core.world.mca.region.RegionType;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
@@ -67,7 +72,11 @@ public class BtaWorld implements World {
     private volatile BtaColorSeason colorSeason;
 
     // render fingerprints of chunks, see BtaRenderFingerprintRegion
+    @Getter(AccessLevel.NONE)
     private final BtaFingerprintStore fingerprintStore;
+    // the only loader that computes them: they are read nowhere else, and the grid's chunks are cached
+    @Getter(AccessLevel.NONE)
+    private final BtaChunkLoader fingerprintLoader;
 
     private BtaWorld(Path worldFolder, Key dimension, BtaRegistry registry, BtaRegistry.DimensionInfo dimensionInfo) {
         this.id = World.id(worldFolder, dimension);
@@ -76,7 +85,8 @@ public class BtaWorld implements World {
         this.registry = registry;
         this.dimensionType = new BtaDimensionType(dimensionInfo);
         this.dimensionFolder = worldFolder.resolve("dimensions").resolve(Integer.toString(dimensionInfo.getId()));
-        this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType), dimensionFolder.resolve("region"));
+        this.chunkGrid = new ChunkGrid<>(new BtaChunkLoader(registry, dimensionType, false), dimensionFolder.resolve("region"));
+        this.fingerprintLoader = new BtaChunkLoader(registry, dimensionType, true);
         this.colorSeason = BtaColorSeason.of(dimension);
         this.fingerprintStore = new BtaFingerprintStore(id);
     }
@@ -84,6 +94,15 @@ public class BtaWorld implements World {
     /** Where chunk fingerprints are kept between restarts ({@code <data>/bta-fingerprints}); null: memory only. */
     public static void setFingerprintFolder(@Nullable Path folder) {
         BtaFingerprintStore.setRoot(folder);
+    }
+
+    /**
+     * The BTA world a block is in, or null (other worlds). Looks through wrappers such as the block neighborhood
+     * the renderers work with.
+     */
+    public static @Nullable BtaWorld of(BlockAccess block) {
+        while (block instanceof ExtendedBlock extended) block = extended.getBlockAccess();
+        return block instanceof Block b && b.getWorld() instanceof BtaWorld world ? world : null;
     }
 
     public void setColorSeason(BtaColorSeason colorSeason) {
@@ -112,7 +131,9 @@ public class BtaWorld implements World {
 
     @Override
     public Region<Chunk> getRegion(int x, int z) {
-        return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), fingerprintStore, x, z, () -> colorSeason.id().hashCode());
+        Region<Chunk> fingerprintSource = RegionType.loadRegion(fingerprintLoader, dimensionFolder.resolve("region"), x, z);
+        return new BtaRenderFingerprintRegion(chunkGrid.getRegion(x, z), fingerprintSource, fingerprintStore, x, z,
+                () -> colorSeason.id().hashCode());
     }
 
     @Override
@@ -142,12 +163,14 @@ public class BtaWorld implements World {
 
     @Override
     public void iterateEntities(int minX, int minZ, int maxX, int maxZ, Consumer<Entity> entityConsumer) {
-        // BTA entities live in chunk NBT; not loaded yet (the entity render pass is disabled).
+        // BTA entities live in chunk NBT; not loaded yet (the entity render pass is disabled). Chunk fingerprints
+        // ignore them for that reason, see BtaRenderFingerprint.IGNORED_KEYS.
     }
 
     /**
      * {@link de.bluecolored.bluemap.core.world.WorldLoader} entry point: uses the registry file in its default
-     * location next to the world folder.
+     * location next to the world folder ({@code dimensionType} and {@code dataPack} are unused: BTA's registry file
+     * describes its dimensions).
      */
     public static BtaWorld load(Path worldFolder, Key dimension, @Nullable Key dimensionType, DataPack dataPack) throws IOException {
         return load(worldFolder, dimension, null);

@@ -47,8 +47,10 @@ import de.bluecolored.bluemap.core.resources.pack.resourcepack.model.TextureVari
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.ColorMap;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.texture.Texture;
 import de.bluecolored.bluemap.core.util.*;
+import de.bluecolored.bluemap.core.util.stream.StreamUtil.IOConsumer;
 import de.bluecolored.bluemap.core.world.BlockProperties;
 import lombok.Getter;
+import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.io.BufferedReader;
@@ -77,6 +79,9 @@ public class ResourcePack extends Pack {
     public static final ResourcePath<Model> MISSING_ENTITY_MODEL = new ResourcePath<>("bluemap", "entity/missing");
     public static final ResourcePath<Texture> MISSING_TEXTURE = new ResourcePath<>("bluemap", "block/missing");
 
+    /** BlueMap for BTA: the id suffix of a block's look in retro worlds (see {@link #getBtaRetroState}). */
+    public static final String BTA_RETRO_SUFFIX = ".retro";
+
     private static final Key BLOCKS_ATLAS = Key.minecraft("blocks");
 
     @Getter private final ResourcePool<Atlas> atlases;
@@ -97,6 +102,7 @@ public class ResourcePack extends Pack {
     private final LoadingCache<de.bluecolored.bluemap.core.world.BlockState, BlockProperties> blockPropertiesCache;
 
     private final Map<Extension<?>, ResourcePackExtension> extensions;
+    private volatile @Nullable Boolean btaHasRetroStates; // BlueMap for BTA: computed on first use, after loading
 
     public ResourcePack(PackVersion packVersion) {
         super(packVersion);
@@ -305,53 +311,14 @@ public class ResourcePack extends Pack {
                         }
                     }, BlueMap.THREAD_POOL),
 
-                    // BlueMap for BTA: load neighbour rules (blocks whose look depends on their neighbours)
-                    CompletableFuture.runAsync(() -> {
-                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
-                            namespaces
-                                    .map(path -> path.resolve("btaNeighbours.json"))
-                                    .filter(Files::isRegularFile)
-                                    .forEach(file -> {
-                                        try {
-                                            btaNeighbourRules.load(file);
-                                        } catch (Exception ex) {
-                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
-                                        }
-                                    });
-                        }
-                    }, BlueMap.THREAD_POOL),
+                    // BlueMap for BTA: neighbour rules (blocks whose look depends on their neighbours)
+                    loadBtaFiles(root, "btaNeighbours.json", btaNeighbourRules::load),
 
-                    // BlueMap for BTA: load block entity rules (blocks whose look depends on their saved tile entity data)
-                    CompletableFuture.runAsync(() -> {
-                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
-                            namespaces
-                                    .map(path -> path.resolve("btaBlockEntities.json"))
-                                    .filter(Files::isRegularFile)
-                                    .forEach(file -> {
-                                        try {
-                                            btaBlockEntityRules.load(file);
-                                        } catch (Exception ex) {
-                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
-                                        }
-                                    });
-                        }
-                    }, BlueMap.THREAD_POOL),
+                    // BlueMap for BTA: block entity rules (blocks whose look depends on their saved tile entity data)
+                    loadBtaFiles(root, "btaBlockEntities.json", btaBlockEntityRules::load),
 
                     // BlueMap for BTA: the game's font (text on signs)
-                    CompletableFuture.runAsync(() -> {
-                        try (Stream<Path> namespaces = list(root.resolve("assets"))) {
-                            namespaces
-                                    .map(path -> path.resolve("btaFont.json"))
-                                    .filter(Files::isRegularFile)
-                                    .forEach(file -> {
-                                        try {
-                                            btaFont.load(file);
-                                        } catch (Exception ex) {
-                                            Logger.global.logDebug("Failed to parse resource-file '" + file + "': " + ex);
-                                        }
-                                    });
-                        }
-                    }, BlueMap.THREAD_POOL)
+                    loadBtaFiles(root, "btaFont.json", btaFont::load)
 
             ).join();
 
@@ -362,6 +329,27 @@ public class ResourcePack extends Pack {
             throw new IOException(ex);
         }
 
+    }
+
+    /**
+     * BlueMap for BTA: loads {@code fileName} of every namespace of the pack in the background. A file that fails to
+     * load is a warning (not only debug as upstream's resources): its blocks would silently draw wrong.
+     */
+    private static CompletableFuture<Void> loadBtaFiles(Path root, String fileName, IOConsumer<Path> loader) {
+        return CompletableFuture.runAsync(() -> {
+            try (Stream<Path> namespaces = list(root.resolve("assets"))) {
+                namespaces
+                        .map(path -> path.resolve(fileName))
+                        .filter(Files::isRegularFile)
+                        .forEach(file -> {
+                            try {
+                                loader.accept(file);
+                            } catch (Exception ex) {
+                                Logger.global.logWarning("Failed to parse resource-file '" + file + "': " + ex);
+                            }
+                        });
+            }
+        }, BlueMap.THREAD_POOL);
     }
 
     private void bake(Predicate<Key> textureFilter) throws IOException, InterruptedException {
@@ -429,17 +417,24 @@ public class ResourcePack extends Pack {
         return blockStateCache.get(blockState);
     }
 
-    /** BlueMap for BTA: the id suffix of a block's look in retro worlds (see {@link #getBtaRetroState}). */
-    public static final String BTA_RETRO_SUFFIX = ".retro";
-
     /**
      * BlueMap for BTA: the state to draw in a retro world. Blocks that are drawn differently in retro world types (a
-     * mod's model asking BTA's {@code isRetro()}, e.g. the Aether's dungeon doors) are exported a second time under their id + {@code .retro}; the state then uses that id, with
-     * the same properties. Blocks without one are returned unchanged. Neighbour and tile entity rules are looked up
+     * mod's model asking BTA's {@code isRetro()}, e.g. the Aether's dungeon doors) are exported a second time under
+     * their id + {@code .retro}; the state then uses that id, with the same properties. Blocks without one are returned unchanged. Neighbour and tile entity rules are looked up
      * with the returned id; the neighbours themselves keep their ids.
      */
     public de.bluecolored.bluemap.core.world.BlockState getBtaRetroState(de.bluecolored.bluemap.core.world.BlockState blockState) {
         return btaRetroStateCache.get(blockState);
+    }
+
+    /** BlueMap for BTA: whether the pack has any retro look at all; without one, no world needs the retro lookup. */
+    public boolean hasBtaRetroStates() {
+        Boolean has = btaHasRetroStates;
+        if (has == null) {
+            has = blockStates.keySet().stream().anyMatch(key -> key.getValue().endsWith(BTA_RETRO_SUFFIX));
+            btaHasRetroStates = has;
+        }
+        return has;
     }
 
     private de.bluecolored.bluemap.core.world.BlockState loadBtaRetroState(de.bluecolored.bluemap.core.world.BlockState blockState) {

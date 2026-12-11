@@ -34,12 +34,12 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: choosing among several client-exported packs in the data folder. */
+/** Choosing among several client-exported packs in the data folder. */
 public class BtaResourcePacksTest {
 
     private static final String MODS = "{\"id\":\"minecraft\",\"version\":\"8.0.1\"}";
-    private static final String FULL = "{\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\",\"mod:block/ore\"],\"skippedBlocks\":[]}";
-    private static final String PARTIAL = "{\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\"],\"skippedBlocks\":[]}";
+    private static final String FULL = BtaExtractedPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\",\"mod:block/ore\"],\"skippedBlocks\":[]");
+    private static final String PARTIAL = BtaExtractedPackCheckTest.info("\"mods\":[" + MODS + "],\"exportedBlocks\":[\"minecraft:block/stone\"],\"skippedBlocks\":[]");
 
     private static Path pack(Path dir, String name, String info, long modified) throws IOException {
         Path pack = BtaExtractedPackCheckTest.pack(dir, name, info);
@@ -63,18 +63,40 @@ public class BtaResourcePacksTest {
     }
 
     @Test
-    public void newestWinsAmongEqualFitsAndLegacyNameCounts(@TempDir Path dir) throws IOException {
+    public void newestWinsAmongEqualFits(@TempDir Path dir) throws IOException {
         Path regDir = Files.createDirectory(dir.resolve("reg"));
         BtaRegistry registry = BtaExtractedPackCheckTest.registry(regDir, MODS, "minecraft:block/stone");
-        Path legacy = pack(dir, BtaResourcePacks.LEGACY_NAME, PARTIAL, 1_000_000);
+        Path oldest = pack(dir, "bluemap-bta-resources-bbbb.zip", PARTIAL, 1_000_000);
         Path newer = pack(dir, "bluemap-bta-resources-cccc.zip", PARTIAL, 3_000_000);
         Path middle = pack(dir, "bluemap-bta-resources-dddd.zip", PARTIAL, 2_000_000);
 
         BtaResourcePacks.Selection selection = BtaResourcePacks.select(dir, List.of(registry));
         assertNotNull(selection);
         assertEquals(newer, selection.pack());
-        assertEquals(List.of(middle, legacy), selection.unused());
+        assertEquals(List.of(middle, oldest), selection.unused());
         assertNull(BtaResourcePacks.select(regDir, List.of(registry)));
+    }
+
+    @Test
+    public void packOfAnotherFormatIsNeverUsed(@TempDir Path dir) throws IOException {
+        BtaRegistry registry = BtaExtractedPackCheckTest.registry(Files.createDirectory(dir.resolve("reg")), MODS, "minecraft:block/stone");
+        String otherFormat = PARTIAL.replace("\"format\":" + BtaResourcePacks.PACK_FORMAT, "\"format\":" + (BtaResourcePacks.PACK_FORMAT + 1));
+        Path wrong = pack(dir, "bluemap-bta-resources-eeee.zip", otherFormat, 9_000_000); // the newest
+        assertNull(BtaResourcePacks.select(dir, List.of(registry)));
+        assertNull(BtaResourcePacks.select(dir, List.of()), "also for servers without BTA maps");
+
+        Path good = pack(dir, "bluemap-bta-resources-ffff.zip", PARTIAL, 1_000_000);
+        BtaResourcePacks.Selection selection = BtaResourcePacks.select(dir, List.of(registry));
+        assertNotNull(selection);
+        assertEquals(good, selection.pack());
+        assertEquals(List.of(wrong), selection.unused());
+    }
+
+    @Test
+    public void onlyTheExporterNamesCount() {
+        assertTrue(BtaResourcePacks.isPackName("bluemap-bta-resources-abc.zip"));
+        assertFalse(BtaResourcePacks.isPackName("bta-extracted.zip"));
+        assertFalse(BtaResourcePacks.isPackName("bluemap-bta-resources-abc.jar"));
     }
 
 }

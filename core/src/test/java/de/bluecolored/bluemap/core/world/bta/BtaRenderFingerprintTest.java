@@ -21,11 +21,13 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
-package de.bluecolored.bluemap.core.world.bta.nbt;
+package de.bluecolored.bluemap.core.world.bta;
 
-import de.bluecolored.bluemap.core.world.bta.BtaRenderFingerprint;
+import de.bluecolored.bluemap.core.world.bta.nbt.BtaCompound;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
-// In this package because BtaCompound's constructor is package-private.
 public class BtaRenderFingerprintTest {
 
     private static BtaCompound level(long ticksOnUnload, short block, String entityId, List<String> keyOrder) {
@@ -45,23 +46,23 @@ public class BtaRenderFingerprintTest {
         Map<String, Object> all = new LinkedHashMap<>();
         all.put("xPos", 2);
         all.put("zPos", -7);
-        all.put("Sections", List.of(new BtaCompound(section)));
+        all.put("Sections", List.of(BtaCompound.of(section)));
         all.put("HeightMap", new short[] {64, 65});
         all.put("TicksOnUnload", ticksOnUnload);
-        all.put("TicksList", List.of(new BtaCompound(Map.of("t", (int) ticksOnUnload))));
-        all.put("Entities", List.of(new BtaCompound(Map.of("id", entityId))));
+        all.put("TicksList", List.of(BtaCompound.of(Map.of("t", (int) ticksOnUnload))));
+        all.put("Entities", List.of(BtaCompound.of(Map.of("id", entityId))));
 
         Map<String, Object> ordered = new LinkedHashMap<>();
         for (String key : keyOrder) ordered.put(key, all.get(key));
-        return new BtaCompound(ordered);
+        return BtaCompound.of(ordered);
     }
 
     private static final List<String> ORDER = List.of(
             "xPos", "zPos", "Sections", "HeightMap", "TicksOnUnload", "TicksList", "Entities");
 
     private static List<String> reversed(List<String> list) {
-        List<String> copy = new java.util.ArrayList<>(list);
-        java.util.Collections.reverse(copy);
+        List<String> copy = new ArrayList<>(list);
+        Collections.reverse(copy);
         return copy;
     }
 

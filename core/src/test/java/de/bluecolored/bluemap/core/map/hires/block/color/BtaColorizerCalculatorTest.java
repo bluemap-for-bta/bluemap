@@ -36,7 +36,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BlueMap for BTA: colour map choice by season, world type and dimension, as BTA's Colorizer. */
+/** Colour map choice by season, world type and dimension, as BTA's Colorizer. */
 public class BtaColorizerCalculatorTest {
 
     private static ColorMap uniform(int rgb) {
