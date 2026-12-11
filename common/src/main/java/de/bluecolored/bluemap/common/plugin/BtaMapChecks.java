@@ -62,6 +62,8 @@ class BtaMapChecks {
     private final RenderManager renderManager;
 
     private boolean checksPaused;
+    /** Set by {@link #close()}: the plugin is unloading, so the timer's checks stop touching the closing service. */
+    private boolean closed;
 
     BtaMapChecks(Server serverInterface, BlueMapService blueMap, PluginState pluginState, RenderManager renderManager) {
         this.serverInterface = serverInterface;
@@ -98,7 +100,13 @@ class BtaMapChecks {
      * of a big map each season (a BTA overworld season lasts about 4.7 hours of server time) would keep the render
      * threads busy most of the time.
      */
+    /** Stops the checks; waits for one that is running (they are synchronized). */
+    synchronized void close() {
+        closed = true;
+    }
+
     synchronized void checkColorContexts() {
+        if (closed) return;
         try {
             for (BmMap map : blueMap.getMaps().values()) {
                 if (!(map.getWorld() instanceof BtaWorld world)) continue;

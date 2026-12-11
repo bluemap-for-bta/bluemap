@@ -34,7 +34,7 @@ and removed features ([removed-features.md](removed-features.md)).
   normal queued region update a player has come near since is promoted. A running region update near a player isn't
   paused for another. Player positions are cached for a second (`RenderFocus`), so a pick is one pass over the queue.
 - **Shorter cooldown near players** (`MapUpdateService.cooldownMillis`): half of `update-cooldown` (5 s by default).
-- **Full updates start around players** (`RenderFocus`, `MapUpdateTask.beforeSubTask`). Before each region, a full
+- **Full updates start around players** (`RenderFocus`, `MapUpdateTask.chooseNextSubTask`). Before each region, a full
   update picks the remaining region closest to an online player in the map's world (the plugin provides the
   positions); without players, upstream's order (least recently updated, then distance from 0,0) stays.
 - **Opt-in stats** (`LiveUpdateStats`, core.conf `live-update-stats`, default off): one log line every 10 minutes
@@ -47,13 +47,13 @@ and removed features ([removed-features.md](removed-features.md)).
 
 A BTA map's colours follow its world's current season (see [bta-resource-pack.md](bta-resource-pack.md)). The
 server samples the season every second and keeps the one each map was rendered with in `pluginState.json`
-(`bta-color-season`). An overworld season lasts 14 in-game days, about 4.7 hours of server time, so the whole map is
+(`bta-color-context`). An overworld season lasts 14 in-game days, about 4.7 hours of server time, so the whole map is
 not redrawn at each change (a big map would be redrawing most of the time). Instead the season is mixed into the
 chunk fingerprints (`BtaRenderFingerprintRegion`): after a change every chunk counts as changed, the regions around
 online players are updated right away, and the rest is redrawn in the new colours when its region is next updated
 (the regular full update, by default daily, or a change there). Far from players the map can show the previous
 season for a while. BTA fades between two seasons' colour maps around each change; the map switches once instead. A
-season change while the server was off is caught at the next start. `Plugin.checkColorContexts`.
+season change while the server was off is caught at the next start. `BtaMapChecks.checkColorContexts`.
 
 ## Corner shading
 
@@ -134,8 +134,8 @@ colours, and the admin is told in three places (`BlueMapService.isBtaPackMissing
 
 ## Automatic redraw when the pack changes
 
-Each BTA map stores in `pluginState.json` the pack it was rendered with (`btaResourcePack`: the pack's file name, or
-`none` for placeholders), like `btaColorContext` for the season. At load and reload (`Plugin.checkColorContexts`), a
+Each BTA map stores in `pluginState.json` the pack it was rendered with (`bta-pack-id`: the pack's file name, or
+`none` for placeholders), like `bta-color-context` for the season. At load and reload (`BtaMapChecks.checkPackChange`), a
 map whose stored value differs from the loaded pack is re-rendered completely through the normal queue (live updates
 near players still go first) and one INFO line per map is logged. Installing the pack, replacing it with a newer
 export, or removing it all trigger it. A stored value of null (maps from before this existed, and new maps) is just

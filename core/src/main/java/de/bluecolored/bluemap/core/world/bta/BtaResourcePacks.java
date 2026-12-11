@@ -45,7 +45,7 @@ public final class BtaResourcePacks {
     public static final String SUFFIX = ".zip";
     /**
      * The format number the server's pack reading needs (the {@code format} in the pack's info file). Must match
-     * bluemap-bta's {@code PackExporter.FORMAT}; packs with another number are not used.
+     * bluemap-bta's {@code PackExporter.PACK_FORMAT_VERSION}; packs with another number are not used.
      */
     public static final int PACK_FORMAT = 46;
 

@@ -26,6 +26,7 @@ package de.bluecolored.bluemap.core.resources;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import de.bluecolored.bluemap.core.logger.Logger;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.ResourcePack;
 import de.bluecolored.bluemap.core.resources.pack.resourcepack.blockstate.Variant;
 import de.bluecolored.bluemap.core.util.Key;
@@ -70,7 +71,13 @@ public class BtaBlockEntityRules {
         if (root == null) return;
         for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
             // higher priority packs are loaded first
-            rules.computeIfAbsent(Key.parse(entry.getKey()), k -> Rule.parse(entry.getValue().getAsJsonObject()));
+            Key key = Key.parse(entry.getKey());
+            if (rules.containsKey(key)) continue;
+            try {
+                rules.put(key, Rule.parse(entry.getValue().getAsJsonObject()));
+            } catch (RuntimeException ex) { // one bad rule: that block falls back, the others still load
+                Logger.global.logWarning("Invalid rule for " + key.getFormatted() + " in " + file + ": " + ex);
+            }
         }
     }
 

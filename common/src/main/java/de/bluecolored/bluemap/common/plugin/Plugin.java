@@ -412,9 +412,11 @@ public class Plugin implements ServerEventListener {
                 this.api = new BlueMapAPIImpl(this);
                 this.api.register();
 
+                // BlueMap for BTA: pause the fallback checks while nobody is online, whether or not render threads run
+                updateChecksPaused();
+
                 //start render-manager
                 if (pluginState.isRenderThreadsEnabled()) {
-                    updateChecksPaused();
                     checkPausedByPlayerCount(); // <- this also starts the render-manager if it should start
                 } else {
                     Logger.global.logInfo("Render-Threads are STOPPED! Use the command 'bluemap start' to start them.");
@@ -455,6 +457,7 @@ public class Plugin implements ServerEventListener {
                 // BlueMap for BTA: the static providers must not outlive this load
                 RenderFocus.setPlayerRegionsProvider(null);
                 LiveUpdateStats.setEnabled(false);
+                if (btaChecks != null) btaChecks.close();
                 btaChecks = null;
 
                 //disable api
@@ -506,8 +509,10 @@ public class Plugin implements ServerEventListener {
                     }
                 }
                 // BlueMap for BTA: its completed tasks reference the maps (and through them the resource pack), so
-                // keeping it until load() replaces it held the old pack while a reload loaded the new one (2x memory)
+                // keeping it until load() replaces it held the old pack while a reload loaded the new one (2x memory).
+                // For the same reason, drop player regions a render thread may have cached after the clear above.
                 renderManager = null;
+                RenderFocus.setPlayerRegionsProvider(null);
 
                 // stop webserver
                 if (!keepWebserver) {

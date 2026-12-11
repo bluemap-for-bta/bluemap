@@ -26,7 +26,7 @@ unused (it never deletes them). `BtaResourcePacks`. Pack priority, highest first
 ## Pack format
 
 The pack's `bluemap-bta-extract.json` has a `format` number, which must equal `BtaResourcePacks.PACK_FORMAT` (the
-exporter's `PackExporter.FORMAT`; both change together whenever the export output changes). A pack with another number
+exporter's `PackExporter.PACK_FORMAT_VERSION`; both change together whenever the export output changes). A pack with another number
 is not used: the server logs "<pack> was exported by another version of the client mod (format X, this server
 needs Y): export it again". There is no support for earlier formats.
 

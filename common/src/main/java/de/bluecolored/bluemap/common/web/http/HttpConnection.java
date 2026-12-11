@@ -60,8 +60,14 @@ public class HttpConnection implements Runnable {
     /** BlueMap for BTA: the open connections, checked against their deadlines every few seconds. */
     private static final Set<HttpConnection> OPEN = ConcurrentHashMap.newKeySet();
     static {
-        BlueMap.SCHEDULER.scheduleAtFixedRate(() -> closeOverdue(System.nanoTime()),
-                DEADLINE_CHECK_SECONDS, DEADLINE_CHECK_SECONDS, TimeUnit.SECONDS);
+        BlueMap.SCHEDULER.scheduleAtFixedRate(() -> {
+            // an exception would cancel the periodic task, and with it every deadline
+            try {
+                closeOverdue(System.nanoTime());
+            } catch (RuntimeException ex) {
+                Logger.global.logDebug("Failed to check the connection deadlines: " + ex);
+            }
+        }, DEADLINE_CHECK_SECONDS, DEADLINE_CHECK_SECONDS, TimeUnit.SECONDS);
     }
 
     private final Socket socket;

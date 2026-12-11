@@ -77,21 +77,26 @@ public class BtaNeighborRulesTest {
     }
 
     @Test
-    public void ruleWithoutTableOrThinFenceIsRejected(@TempDir Path dir) {
-        // the exporter always writes a table (or thinFence): there are no n= variants any more
-        assertThrows(IllegalArgumentException.class, () -> load(dir, """
-                {"minecraft:block/fence": {"positions": [[0, 1, 0]], "groups": [{}]}}
-                """));
+    public void ruleWithoutTableOrThinFenceIsRejected(@TempDir Path dir) throws IOException {
+        // the exporter always writes a table (or thinFence): there are no n= variants any more. A bad rule is
+        // skipped (that block falls back), the file's other rules still load.
+        BtaNeighborRules rules = load(dir, """
+                {"minecraft:block/fence": {"positions": [[0, 1, 0]], "groups": [{}]},
+                 "minecraft:block/wall": {"positions": [[0, 1, 0]], "groups": [{}], "thinFence": true}}
+                """);
+        assertNull(rules.getRule(Key.parse("minecraft:block/fence")));
+        assertNotNull(rules.getRule(Key.parse("minecraft:block/wall")));
     }
 
     @Test
-    public void tableBitsMustBe16Or32(@TempDir Path dir) {
-        assertThrows(IllegalArgumentException.class, () -> load(dir, """
+    public void tableBitsMustBe16Or32(@TempDir Path dir) throws IOException {
+        BtaNeighborRules rules = load(dir, """
                 {"minecraft:block/fence": {
                   "positions": [[0, 1, 0]], "groups": [{}],
                   "tableClasses": [0], "groupCounts": [2], "table": {"bits": 8, "data": "AAA="}
                 }}
-                """));
+                """);
+        assertNull(rules.getRule(Key.parse("minecraft:block/fence")));
     }
 
     @Test
