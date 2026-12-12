@@ -6,6 +6,7 @@
     <div v-if="mapViewer.mapState !== 'loaded'" class="map-state-message">{{ $t("map." + mapViewer.mapState) }}</div>
     <MainMenu :menu="appState.menu" />
     <BtaPackCard v-if="!appState.btaPackInstalled" />
+    <BtaRedrawNotice v-else-if="appState.btaRedrawing" />
   </div>
 </template>
 
@@ -15,6 +16,7 @@ import MainMenu from "./components/Menu/MainMenu.vue";
 import FreeFlightMobileControls from "./components/Controls/FreeFlightMobileControls.vue";
 import ZoomButtons from "./components/Controls/ZoomButtons.vue";
 import BtaPackCard from "./components/BtaPackCard.vue";
+import BtaRedrawNotice from "./components/BtaRedrawNotice.vue";
 
 export default {
   name: 'App',
@@ -23,7 +25,8 @@ export default {
     MainMenu,
     ControlBar,
     ZoomButtons,
-    BtaPackCard
+    BtaPackCard,
+    BtaRedrawNotice
   },
   computed: {
     showMapMenu() {

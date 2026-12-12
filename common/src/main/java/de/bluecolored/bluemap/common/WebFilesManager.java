@@ -118,6 +118,11 @@ public class WebFilesManager {
         this.settings.btaPackInstalled = loaded; // the key the web app reads
     }
 
+    /** BlueMap for BTA: whether the maps are being redrawn with a new resource pack (the web app shows a notice). */
+    public void setBtaRedrawing(boolean redrawing) {
+        this.settings.btaRedrawing = redrawing;
+    }
+
     public void addFrom(WebappConfig webappConfig) {
         this.settings.addFrom(webappConfig);
     }
@@ -198,6 +203,7 @@ public class WebFilesManager {
         private int playerUpdateInterval = PluginConfig.DEFAULT_PLAYER_UPDATE_INTERVAL;
 
         private boolean btaPackInstalled = true;
+        private boolean btaRedrawing = false;
 
         private Set<String> maps = new LinkedHashSet<>();
         private Set<String> scripts = new LinkedHashSet<>();

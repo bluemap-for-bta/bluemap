@@ -68,6 +68,7 @@ public class StatusCommand {
 
         private final boolean isRunning, isPaused, isProcessing;
         private final boolean btaPackMissing; // BlueMap for BTA: the maps use placeholder colours
+        private final int btaRedrawingMaps; // BlueMap for BTA: maps being redrawn with a new resource pack
         private final int workerThreadCount, pausePlayerCount;
 
         public Status() {
@@ -76,6 +77,7 @@ public class StatusCommand {
 
             this.maps = blueMapService.getMaps();
             this.btaPackMissing = blueMapService.isBtaPackMissing();
+            this.btaRedrawingMaps = plugin.getBtaRedrawingMaps().size();
 
             this.renderQueue = renderManager.getScheduledRenderTasks();
             this.currentTask = renderManager.getCurrentRenderTask();
@@ -96,7 +98,8 @@ public class StatusCommand {
                             renderThreads(),
                             isProcessing ? activeTask() : null,
                             mapSummary(isProcessing),
-                            btaPackMissing ? btaPackNotice() : null
+                            btaPackMissing ? btaPackNotice() : null,
+                            btaRedrawingMaps > 0 ? btaRedrawNotice() : null
                     )
             );
         }
@@ -112,6 +115,16 @@ public class StatusCommand {
                             text(BtaPackSetup.FOLDER).color(HIGHLIGHT_COLOR),
                             command(BtaPackSetup.RELOAD_COMMAND).color(HIGHLIGHT_COLOR)
                     ))
+            );
+        }
+
+        private Component btaRedrawNotice() {
+            return lines(
+                    empty(),
+                    format("⟳ redrawing % after the resource pack change",
+                            text(btaRedrawingMaps == 1 ? "1 map" : btaRedrawingMaps + " maps").color(HIGHLIGHT_COLOR)
+                    ).color(INFO_COLOR),
+                    details(BASE_COLOR, text("areas near players first"))
             );
         }
 

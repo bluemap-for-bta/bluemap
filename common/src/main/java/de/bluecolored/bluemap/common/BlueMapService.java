@@ -58,6 +58,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -82,6 +83,7 @@ public class BlueMapService implements Closeable {
     private @Nullable Map<Path, BtaRegistry> btaRegistries; // loaded once (resource pack selection and placeholder pack)
     private @Nullable String preloadedBtaPackId; // the id of the pack inside a preloaded resource pack
     private Predicate<BmMap> listedMapFilter = map -> true; // see listedMapConfigs
+    private BooleanSupplier btaRedrawing = () -> false; // see setBtaRedrawingCheck
     private final Set<String> unlistedMaps = new HashSet<>();
     private boolean webAppSettingsWritten;
     private final Map<String, World> worlds;
@@ -129,6 +131,7 @@ public class BlueMapService implements Closeable {
             }
             webFilesManager.setPlayerUpdateInterval(config.getPluginConfig().getPlayerUpdateInterval());
             webFilesManager.setBtaPackLoaded(!isBtaPackMissing());
+            webFilesManager.setBtaRedrawing(btaRedrawing.getAsBoolean());
             webFilesManager.saveSettings();
             webAppSettingsWritten = true;
 
@@ -143,6 +146,19 @@ public class BlueMapService implements Closeable {
      */
     public synchronized void setListedMapFilter(Predicate<BmMap> filter) {
         this.listedMapFilter = filter;
+    }
+
+    /**
+     * BlueMap for BTA: tells whether the maps are being redrawn with a new resource pack (the plugin sets it), written
+     * to the web app's settings. Default: never.
+     */
+    public synchronized void setBtaRedrawingCheck(BooleanSupplier redrawing) {
+        this.btaRedrawing = redrawing;
+    }
+
+    /** BlueMap for BTA: writes the web app's settings again, if they were written on load (web app enabled). */
+    public synchronized void updateWebAppSettings() throws ConfigurationException {
+        if (webAppSettingsWritten) createOrUpdateWebApp(false);
     }
 
     /** BlueMap for BTA: the maps for the web app's map list, see {@link #setListedMapFilter}. */
@@ -167,7 +183,7 @@ public class BlueMapService implements Closeable {
             BmMap map = maps.get(id);
             if (map != null && listedMapFilter.test(map)) {
                 Logger.global.logInfo("The map '" + id + "' is now listed in the web app (open map pages show it after a reload).");
-                createOrUpdateWebApp(false);
+                updateWebAppSettings();
                 return;
             }
         }

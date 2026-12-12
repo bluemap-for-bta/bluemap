@@ -283,6 +283,7 @@ public class Plugin implements ServerEventListener {
                 // rendered with another resource pack are re-rendered, and the web app lists maps by list-maps
                 btaChecks = new BtaMapChecks(serverInterface, blueMap, pluginState, renderManager, pluginConfig.getListMaps());
                 blueMap.setListedMapFilter(btaChecks::isListed);
+                blueMap.setBtaRedrawingCheck(btaChecks::isRedrawing);
                 RenderFocus.setPlayerRegionsProvider(btaChecks::playerRegionsOf);
                 btaChecks.checkColorContexts();
                 btaChecks.checkPackChange();
@@ -349,7 +350,8 @@ public class Plugin implements ServerEventListener {
                 };
                 timer.schedule(fileWatcherRestartTask, TimeUnit.HOURS.toMillis(1), TimeUnit.HOURS.toMillis(1));
 
-                // BlueMap for BTA: re-render maps when their world's season changes; list maps once visited or explored
+                // BlueMap for BTA: re-render maps when their world's season changes; list maps once visited or explored;
+                // end the "redrawing" notice once a pack change's redraw is done
                 TimerTask btaChecksTask = new TimerTask() {
                     @Override
                     public void run() {
@@ -357,6 +359,7 @@ public class Plugin implements ServerEventListener {
                         if (checks == null) return;
                         checks.checkColorContexts();
                         checks.checkMapList();
+                        checks.checkRedraws();
                     }
                 };
                 timer.schedule(btaChecksTask, BtaMapChecks.CHECK_INTERVAL_MILLIS, BtaMapChecks.CHECK_INTERVAL_MILLIS);
@@ -451,6 +454,12 @@ public class Plugin implements ServerEventListener {
     public boolean takeBtaPackChange(BmMap map) {
         BtaMapChecks checks = btaChecks;
         return checks != null && checks.takePackChange(map);
+    }
+
+    /** BlueMap for BTA: the maps being redrawn with a new resource pack, see {@link BtaMapChecks#redrawingMaps}. */
+    public List<BmMap> getBtaRedrawingMaps() {
+        BtaMapChecks checks = btaChecks;
+        return checks != null ? checks.redrawingMaps() : List.of();
     }
 
     public void unload(boolean keepWebserver) {

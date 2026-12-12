@@ -74,6 +74,16 @@ public class PluginState {
         private @Nullable String btaPackId = null;
         // BlueMap for BTA: a player has been in the map's dimension (plugin.conf list-maps: visited)
         private boolean btaVisited = false;
+        // BlueMap for BTA: the map is being redrawn with a new resource pack (until no render task for it is left)
+        private boolean btaRedrawing = false;
+
+        public boolean isBtaRedrawing() {
+            return btaRedrawing;
+        }
+
+        public void setBtaRedrawing(boolean btaRedrawing) {
+            this.btaRedrawing = btaRedrawing;
+        }
 
         public boolean isBtaVisited() {
             return btaVisited;

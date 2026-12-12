@@ -158,7 +158,15 @@ export, or removing it all trigger it. A stored value of null (maps from before 
 recorded, with no re-render: a new map renders fully anyway. If the season and the pack both changed, the map is
 re-rendered once. Packs are named by a hash of their content (see the exporter), so re-exporting the same blocks
 (e.g. after adding a client-only mod) keeps the name and causes no re-render. The stored value is updated when the re-render is scheduled, as for the season; a frozen map
-records the value without re-rendering. The decision is `BtaPackChange.decide`.
+keeps its value until it is unfrozen, and is re-rendered then. The decision is `BtaPackChange.decide`.
+
+While such a redraw runs, the admin and visitors are told, since the map shows flat colours where it isn't redrawn yet:
+one INFO line with the number of maps and what to expect (or, if the pack was removed, that they're redrawn in
+placeholder colours), a "redrawing N maps" line in `/bluemap`, and a small notice in the web app (not when the pack was
+removed: the setup card shows then) (`settings.json` `"btaRedrawing": true`, `BtaRedrawNotice.vue`; closable, shown on each page load). A map
+counts as redrawing from the pack change until no render task for it is queued or running (`bta-redrawing` in
+`pluginState.json`, so it survives restarts; checked every 5 seconds, `BtaMapChecks.checkRedraws`); then the console
+says the redraw is finished and `settings.json` is written without the flag.
 
 ## Memory
 

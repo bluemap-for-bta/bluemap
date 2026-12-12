@@ -28,9 +28,11 @@ import com.flowpowered.math.vector.Vector3d;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.config.ConfigurationException;
 import de.bluecolored.bluemap.common.config.PluginConfig.MapListing;
+import de.bluecolored.bluemap.common.rendermanager.MapRenderTask;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
 import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
+import de.bluecolored.bluemap.common.rendermanager.RenderTask;
 import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
 import de.bluecolored.bluemap.common.serverinterface.Player;
 import de.bluecolored.bluemap.common.serverinterface.Server;
@@ -41,6 +43,7 @@ import de.bluecolored.bluemap.core.util.Grid;
 import de.bluecolored.bluemap.core.world.bta.BtaColorContext;
 import de.bluecolored.bluemap.core.world.bta.BtaWorld;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -51,11 +54,12 @@ import java.util.Set;
  * What the plugin does for BTA maps besides rendering them. It gives each BTA map's world its live
  * colour season and re-renders when the season or the resource pack a map was drawn with changed, finds the regions
  * players are in (see {@link RenderFocus}), pauses the background checks while nobody is online, and decides which
- * maps the web app lists (plugin.conf {@code list-maps}). Created by the plugin on load, one instance per load.
+ * maps the web app lists (plugin.conf {@code list-maps}) and whether it says the maps are being redrawn. Created by the
+ * plugin on load, one instance per load.
  */
 class BtaMapChecks {
 
-    /** How often the plugin runs {@link #checkColorContexts()} and {@link #checkMapList()}. */
+    /** How often the plugin runs {@link #checkColorContexts()}, {@link #checkMapList()} and {@link #checkRedraws()}. */
     static final long CHECK_INTERVAL_MILLIS = 5000;
 
     private final Server serverInterface;
@@ -159,6 +163,7 @@ class BtaMapChecks {
     synchronized void checkPackChange() {
         try {
             String packId = blueMap.getBtaPackId();
+            int redrawn = 0;
             for (BmMap map : blueMap.getMaps().values()) {
                 if (!(map.getWorld() instanceof BtaWorld)) continue;
                 if (!pluginState.getMapState(map).isUpdateEnabled()) continue;
@@ -168,6 +173,16 @@ class BtaMapChecks {
                 Logger.global.logInfo("The resource pack of map '" + map.getId() + "' changed (" + rendered + " -> " +
                         packId + "), re-rendering it ...");
                 renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+                redrawn++;
+            }
+            String maps = redrawn == 1 ? "1 map" : redrawn + " maps";
+            if (redrawn > 0 && BtaPackChange.PLACEHOLDER_PACK_ID.equals(packId)) {
+                Logger.global.logInfo("Redrawing " + maps + " in placeholder colours, since no BTA resource pack is " +
+                        "loaded. Progress: /bluemap");
+            } else if (redrawn > 0) {
+                Logger.global.logInfo("Redrawing " + maps + " with the new resource pack. Areas near players come " +
+                        "first; the rest can take minutes to hours, depending on the size of the world. Until then the " +
+                        "map shows flat colours where it isn't redrawn yet. Progress: /bluemap");
             }
         } catch (RuntimeException ex) {
             Logger.global.logError("Exception trying to check the resource packs of the maps", ex);
@@ -235,7 +250,51 @@ class BtaMapChecks {
         PluginState.MapState state = pluginState.getMapState(map);
         BtaPackChange.Action action = BtaPackChange.decide(state.getBtaPackId(), packId);
         if (action != BtaPackChange.Action.NONE) state.setBtaPackId(packId);
+        if (action == BtaPackChange.Action.RERENDER) state.setBtaRedrawing(true);
         return action == BtaPackChange.Action.RERENDER;
+    }
+
+    /** The loaded BTA maps being redrawn after a resource pack change (see {@link #checkRedraws()}). */
+    List<BmMap> redrawingMaps() {
+        List<BmMap> redrawing = new ArrayList<>();
+        for (BmMap map : blueMap.getMaps().values()) {
+            if (map.getWorld() instanceof BtaWorld && pluginState.getMapState(map).isBtaRedrawing()) redrawing.add(map);
+        }
+        return redrawing;
+    }
+
+    boolean isRedrawing() {
+        return !redrawingMaps().isEmpty();
+    }
+
+    /**
+     * Ends the redraw of maps that have no render task left (queued or running), and once none is left, says so and
+     * removes the web app's notice. A map counts as redrawing from the pack change (see {@link #takePackChange}) until
+     * then, also across restarts (the flag is in the plugin state).
+     */
+    synchronized void checkRedraws() {
+        if (closed) return;
+        try {
+            List<BmMap> redrawing = redrawingMaps();
+            if (redrawing.isEmpty()) return;
+            List<RenderTask> tasks = renderManager.getScheduledRenderTasks();
+            for (BmMap map : redrawing) {
+                boolean hasTask = false;
+                for (RenderTask task : tasks) {
+                    if (task instanceof MapRenderTask mapTask && mapTask.getMap() == map) {
+                        hasTask = true;
+                        break;
+                    }
+                }
+                if (!hasTask) pluginState.getMapState(map).setBtaRedrawing(false);
+            }
+            if (!isRedrawing()) {
+                Logger.global.logInfo("Redraw after the resource pack change finished.");
+                blueMap.updateWebAppSettings();
+            }
+        } catch (ConfigurationException | RuntimeException ex) {
+            Logger.global.logError("Exception trying to check the redraw after the resource pack change", ex);
+        }
     }
 
     boolean isChecksPaused() {

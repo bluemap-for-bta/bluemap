@@ -81,6 +81,7 @@ export class BlueMapApp {
          *      styles: string[]
          *      clientDecompression: boolean,
          *      btaPackInstalled: boolean,
+         *      btaRedrawing: boolean,
          *      playerUpdateInterval: number,
          *  }}
          **/
@@ -111,7 +112,8 @@ export class BlueMapApp {
                 clipboard: true
             },
             debug: false,
-            btaPackInstalled: true // BlueMap for BTA: false = no exported pack, show the setup card (set from settings)
+            btaPackInstalled: true, // BlueMap for BTA: false = no exported pack, show the setup card (set from settings)
+            btaRedrawing: false // BlueMap for BTA: true = the maps are being redrawn with a new pack (set from settings)
         });
 
         // close SSE connection when the page is closed
@@ -149,6 +151,7 @@ export class BlueMapApp {
         // load settings
         await this.getSettings();
         this.appState.btaPackInstalled = this.settings.btaPackInstalled; // BlueMap for BTA
+        this.appState.btaRedrawing = this.settings.btaRedrawing; // BlueMap for BTA
         this.mapControls.minDistance = this.settings.minZoomDistance;
         this.mapControls.maxDistance = this.settings.maxZoomDistance;
 
@@ -371,6 +374,7 @@ export class BlueMapApp {
                 styles: [],
                 clientDecompression: false,
                 btaPackInstalled: true, // BlueMap for BTA
+                btaRedrawing: false, // BlueMap for BTA
                 playerUpdateInterval: 1000,
                 ...loaded
             };
