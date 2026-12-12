@@ -28,12 +28,13 @@ import com.flowpowered.math.vector.Vector3d;
 import de.bluecolored.bluemap.common.BlueMapService;
 import de.bluecolored.bluemap.common.config.ConfigurationException;
 import de.bluecolored.bluemap.common.config.PluginConfig.MapListing;
-import de.bluecolored.bluemap.common.rendermanager.MapRenderTask;
 import de.bluecolored.bluemap.common.rendermanager.MapUpdatePreparationTask;
+import de.bluecolored.bluemap.common.rendermanager.MapUpdateTask;
 import de.bluecolored.bluemap.common.rendermanager.RenderFocus;
 import de.bluecolored.bluemap.common.rendermanager.RenderManager;
 import de.bluecolored.bluemap.common.rendermanager.RenderTask;
 import de.bluecolored.bluemap.common.rendermanager.TileUpdateStrategy;
+import de.bluecolored.bluemap.common.rendermanager.WorldRegionUpdateTask;
 import de.bluecolored.bluemap.common.serverinterface.Player;
 import de.bluecolored.bluemap.common.serverinterface.Server;
 import de.bluecolored.bluemap.common.serverinterface.ServerWorld;
@@ -263,31 +264,73 @@ class BtaMapChecks {
         return redrawing;
     }
 
+    /**
+     * Ends the redraw of maps that have no redraw task left. Also called on unload, so a redraw that finished just
+     * before isn't started again by {@link #resumeRedraws()} at the next load.
+     */
+    synchronized void clearFinishedRedraws() {
+        List<RenderTask> tasks = renderManager.getScheduledRenderTasks();
+        for (BmMap map : redrawingMaps()) {
+            if (!hasRedrawTask(tasks, map)) pluginState.getMapState(map).setBtaRedrawing(false);
+        }
+    }
+
+    /**
+     * Starts again the redraws a reload or restart cut off: the task that prepares a redraw isn't saved with the other
+     * render tasks, so a reload right after a pack change (before it ran) dropped the redraw, while the map already
+     * recorded the new pack. Call at load, after the saved render tasks are scheduled again.
+     */
+    synchronized void resumeRedraws() {
+        try {
+            List<RenderTask> tasks = renderManager.getScheduledRenderTasks();
+            for (BmMap map : redrawingMaps()) {
+                if (!pluginState.getMapState(map).isUpdateEnabled() || hasRedrawTask(tasks, map)) continue;
+                Logger.global.logInfo("The redraw of map '" + map.getId() + "' after the resource pack change was " +
+                        "interrupted, starting it again ...");
+                renderManager.scheduleRenderTask(MapUpdatePreparationTask.updateMap(map, TileUpdateStrategy.FORCE_ALL, renderManager));
+            }
+        } catch (RuntimeException ex) {
+            Logger.global.logError("Exception trying to resume the redraw after the resource pack change", ex);
+        }
+    }
+
+    /** True if a task redraws the whole map (forced), as a pack change does; live and normal updates don't count. */
+    private static boolean hasRedrawTask(List<RenderTask> tasks, BmMap map) {
+        for (RenderTask task : tasks) {
+            if (isRedrawTask(task, map)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isRedrawTask(RenderTask task, BmMap map) {
+        if (task instanceof MapUpdatePreparationTask preparation) {
+            return preparation.getMap() == map && preparation.getForce() == TileUpdateStrategy.FORCE_ALL;
+        }
+        if (task instanceof MapUpdateTask update) {
+            if (update.getMap() != map) return false;
+            for (RenderTask regionTask : update.getTasks()) {
+                if (isRedrawTask(regionTask, map)) return true;
+            }
+            return false;
+        }
+        return task instanceof WorldRegionUpdateTask region &&
+                region.getMap() == map && region.getForce() == TileUpdateStrategy.FORCE_ALL;
+    }
+
     boolean isRedrawing() {
         return !redrawingMaps().isEmpty();
     }
 
     /**
-     * Ends the redraw of maps that have no render task left (queued or running), and once none is left, says so and
+     * Ends the redraw of maps that have no redraw task left (queued or running), and once none is left, says so and
      * removes the web app's notice. A map counts as redrawing from the pack change (see {@link #takePackChange}) until
      * then, also across restarts (the flag is in the plugin state).
      */
     synchronized void checkRedraws() {
         if (closed) return;
         try {
-            List<BmMap> redrawing = redrawingMaps();
-            if (redrawing.isEmpty()) return;
-            List<RenderTask> tasks = renderManager.getScheduledRenderTasks();
-            for (BmMap map : redrawing) {
-                boolean hasTask = false;
-                for (RenderTask task : tasks) {
-                    if (task instanceof MapRenderTask mapTask && mapTask.getMap() == map) {
-                        hasTask = true;
-                        break;
-                    }
-                }
-                if (!hasTask) pluginState.getMapState(map).setBtaRedrawing(false);
-            }
+            if (!isRedrawing()) return;
+            clearFinishedRedraws();
             if (!isRedrawing()) {
                 Logger.global.logInfo("Redraw after the resource pack change finished.");
                 blueMap.updateWebAppSettings();

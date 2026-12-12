@@ -44,7 +44,7 @@ public class MapUpdatePreparationTask implements MapRenderTask {
     @Getter private final BmMap map;
     private final @Nullable Vector2i center;
     private final @Nullable Integer radius;
-    private final TileUpdateStrategy force;
+    @Getter private final TileUpdateStrategy force; // BlueMap for BTA: getter (BtaMapChecks finds pack-change redraws)
     private final Consumer<MapUpdateTask> taskConsumer;
 
     private volatile boolean hasMoreWork, cancelled;

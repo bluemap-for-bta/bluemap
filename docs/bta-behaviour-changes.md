@@ -164,9 +164,12 @@ While such a redraw runs, the admin and visitors are told, since the map shows f
 one INFO line with the number of maps and what to expect (or, if the pack was removed, that they're redrawn in
 placeholder colours), a "redrawing N maps" line in `/bluemap`, and a small notice in the web app (not when the pack was
 removed: the setup card shows then) (`settings.json` `"btaRedrawing": true`, `BtaRedrawNotice.vue`; closable, shown on each page load). A map
-counts as redrawing from the pack change until no render task for it is queued or running (`bta-redrawing` in
+counts as redrawing from the pack change until no forced update of it is queued or running (`bta-redrawing` in
 `pluginState.json`, so it survives restarts; checked every 5 seconds, `BtaMapChecks.checkRedraws`); then the console
-says the redraw is finished and `settings.json` is written without the flag.
+says the redraw is finished and `settings.json` is written without the flag. The task that prepares a redraw isn't
+saved in `tasks.dat`, so a reload right after a pack change used to drop the redraw while the map already recorded the
+new pack; now a map still flagged at load with no forced update queued gets its redraw scheduled again
+(`BtaMapChecks.resumeRedraws`), and redraws that finished are unflagged on unload so they aren't repeated.
 
 ## Memory
 

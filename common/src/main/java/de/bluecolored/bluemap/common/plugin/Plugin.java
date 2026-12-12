@@ -407,6 +407,7 @@ public class Plugin implements ServerEventListener {
                         Files.delete(tasksFile);
                     }
                 }
+                btaChecks.resumeRedraws(); // BlueMap for BTA: redraws a reload cut off before they started
 
                 //watch map-changes
                 this.mapUpdateServices = new HashMap<>();
@@ -470,7 +471,10 @@ public class Plugin implements ServerEventListener {
                 // BlueMap for BTA: the static providers must not outlive this load
                 RenderFocus.setPlayerRegionsProvider(null);
                 LiveUpdateStats.setEnabled(false);
-                if (btaChecks != null) btaChecks.close();
+                if (btaChecks != null) {
+                    btaChecks.clearFinishedRedraws(); // before the plugin state is saved below
+                    btaChecks.close();
+                }
                 btaChecks = null;
 
                 //disable api
